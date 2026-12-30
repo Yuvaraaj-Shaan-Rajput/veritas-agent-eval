@@ -1,0 +1,23 @@
+# v0.1 contracts
+
+## Trusted cases
+
+A JSON array of objects with `case_id` (unique nonempty string), `task` (nonempty description), and a nonempty `checks` array. Each check has a unique `id` within its case, other than reserved `execution`. Supported checks:
+
+- `exact`: `path` (array of string object keys or nonnegative integer array indexes; empty path selects the whole output), `expected` (JSON value). Object order does not matter; array order does. JSON numbers compare by numeric equality, booleans do not equal numbers.
+- `numeric`: `path`, finite numeric `expected`, optional nonnegative finite `abs_tol` and `rel_tol` (default zero). Uses `math.isclose` after rejecting booleans, strings and non-finite observations. Floating-point precision is a limitation for large integers; use `exact` for exact large integer comparisons.
+- `tool_succeeded`: `tool` (exact recorded name), optional `min_calls` (positive integer, default one). Counts successful matching records, not textual output claims. Does not yet verify arguments, results or event authenticity.
+
+See `examples/cases.json` for concrete inputs.
+
+## Recorded runs
+
+A separate JSON array. Each run has unique nonempty `run_id`, `case_id` referring to a supplied case, `status` (`completed` or `failed`), `output` (JSON, including null), and `tool_calls` (array of objects with unique `call_id` within a run, `name`, `status`: `ok` or `error`). Unknown fields are rejected. Repeated runs for a case are permitted, but every case must be represented.
+
+## Report
+
+`schema_version` identifies report format. `summary` contains `total`, `pass`, `fail`, `error`, and `pass_rate` (fraction of all runs that pass). `runs` contains one record per input run with its IDs, status and ordered check results (`check_id`, `status`, `reason`). The mandatory `execution` check comes first. Error takes precedence over failure, then pass. Each individual check remains visible even when another fails.
+
+## Trust boundary and scope
+
+The caller is responsible for providing trusted expected values and authentic observations. In v0.1, both files are local fixtures; no authentication, remote input, execution sandbox or live collector is implemented. The evaluator does not execute code contained in the files. Neither an agent-supplied expected value nor an agent's textual statement about tools is treated as evidence by the evaluator. A forged input trace can still misrepresent an execution. Future milestones will have a runner own the tool events, record actual responses and enforce capture-time contracts. Deterministic checks only establish whether the recorded output satisfies the chosen specification; they do not establish universal correctness or safety.

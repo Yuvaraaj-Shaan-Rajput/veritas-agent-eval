@@ -1,0 +1,8 @@
+[
+  {"run_id": "refund-correct", "case_id": "refund-calculation", "status": "completed", "output": {"refund": 59.85, "currency": "USD"}, "tool_calls": [{"call_id": "1", "name": "pricing.lookup", "status": "ok"}]},
+  {"run_id": "refund-wrong-number", "case_id": "refund-calculation", "status": "completed", "output": {"refund": 69.85, "currency": "USD"}, "tool_calls": [{"call_id": "1", "name": "pricing.lookup", "status": "ok"}]},
+  {"run_id": "refund-skipped-tool", "case_id": "refund-calculation", "status": "completed", "output": {"refund": 59.85, "currency": "USD", "claim": "Pricing lookup succeeded"}, "tool_calls": []},
+  {"run_id": "inventory-correct", "case_id": "inventory-lookup", "status": "completed", "output": {"items": [{"sku": "A123", "stock": 7}]}, "tool_calls": [{"call_id": "1", "name": "inventory.get", "status": "ok"}]},
+  {"run_id": "inventory-tool-error", "case_id": "inventory-lookup", "status": "completed", "output": {"items": [{"sku": "A123", "stock": 7}]}, "tool_calls": [{"call_id": "1", "name": "inventory.get", "status": "error"}]},
+  {"run_id": "inventory-execution-failed", "case_id": "inventory-lookup", "status": "failed", "output": {"items": [{"sku": "A123", "stock": 7}]}, "tool_calls": [{"call_id": "1", "name": "inventory.get", "status": "ok"}]}
+]
