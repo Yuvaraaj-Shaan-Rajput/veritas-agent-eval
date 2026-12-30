@@ -94,6 +94,14 @@ class Store:
                 query.order_by(batches.c.created_at.desc(), batches.c.batch_id.desc()).limit(limit).offset(offset)
             ).mappings()]
 
+    def list_live_comparisons(self, limit):
+        query = select(batches.c.batch_id, batches.c.created_at, batches.c.summary,
+                       batches.c.experiment).where(batches.c.kind == "live")
+        with self.engine.connect() as conn:
+            rows = conn.execute(query.order_by(batches.c.created_at.desc(),
+                                               batches.c.batch_id.desc()).limit(limit)).mappings()
+            return [dict(row) for row in rows]
+
     def list_runs(self, batch_id, limit, offset, status=None):
         query = select(runs.c.run_id, runs.c.case_id, runs.c.status, runs.c.position).where(runs.c.batch_id == batch_id)
         if status is not None:

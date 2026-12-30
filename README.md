@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.7.0 · local LLM agent evaluation. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live local Ollama model integration is available.
+Version 0.8.0 · local LLM agent evaluation. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live local Ollama model integration is available.
 
 ## Problem
 
@@ -96,6 +96,14 @@ Imported batches and six-script demos have no independent scenario labels, so th
 
 Install and launch Ollama on your laptop, then run `ollama pull qwen3:8b`. Start the Veritas server with your existing PostgreSQL URL. Open the dashboard and use the Live agent form. For the first run choose Qwen3 8B, clean, one repeat. This runs two genuine model-driven tasks. The output will vary with the model; a provider failure is recorded separately from task accuracy. No cloud API key is required. See [live evaluation details](docs/live.md).
 
+## v0.8 configuration benchmark
+
+The dashboard offers 512, 1024 and 2048 generation tokens per model turn; strict JSON remains the default. An opt-in `think-suffix` parsing policy accepts only a complete JSON object after exactly one explicit closing think marker. It does not search arbitrary prose for JSON, auto-retry, or alter tool verification. It changes the output contract, so label these runs separately from strict runs. A provider stop reason of "length" is classified as truncation and rejected before executing tools or accepting output.
+
+The live manifest includes per-trial terminal failure categories, normalized output flags, elapsed execution time, median and total execution time, and the selected configuration. Raw provider responses are retained alongside parsed messages for diagnostics. The comparison table displays up to 25 recent live batches matching the selected task definitions, seed, repeats and scenario mode. Historical manifests without latency or classified failures display unknown values rather than fabricated metrics. No existing verdict is modified.
+
+Start with a strict 2048-token run for the same 4B model configuration as the documented 512-token baseline. Then change only parsing policy at 2048 tokens if needed. See [benchmark notes](docs/benchmark.md) for the earlier measured results and limitations.
+
 ## Local API and database
 
 Install the API and development extras as above, then start the server.
@@ -133,9 +141,9 @@ $env:VERITAS_TEST_POSTGRES_URL = $env:VERITAS_DATABASE_URL
 .\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
 ```
 
-Run these commands after stopping the SQLite server. If upgrading from v0.4 and its PostgreSQL container is already running, reuse that container and database URL. Do not start a second Compose project on the same port. To start the previous container, run Docker Compose from the v0.4 directory, then return to the v0.7 directory to run Python. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
+Run these commands after stopping the SQLite server. If upgrading from v0.4 and its PostgreSQL container is already running, reuse that container and database URL. Do not start a second Compose project on the same port. To start the previous container, run Docker Compose from the v0.4 directory, then return to the v0.8 directory to run Python. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
 
-Verified: 110 tests pass without PostgreSQL and one integration test is skipped; 111 tests pass with a UTF-8 PostgreSQL 16 test database. The test suite uses scripted model responses, not real Ollama inference.
+Verified: 120 tests pass without PostgreSQL and one integration test is skipped; 121 tests pass with a UTF-8 PostgreSQL 16 test database. The test suite uses scripted model responses, not real Ollama inference.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -144,6 +152,7 @@ Verified: 110 tests pass without PostgreSQL and one integration test is skipped;
 | POST | /v1/experiments | Execute and persist a seeded experiment |
 | POST | /v1/live | Run a local Ollama tool-using agent and persist its traces |
 | POST | /v1/evaluations | Evaluate supplied cases and run records |
+| GET | /v1/live-comparisons | List recent live manifests and summaries |
 | GET | /v1/batches | Page through stored batches |
 | GET | /v1/batches/{batch_id} | Retrieve case definitions, summary and experiment manifest |
 | GET | /v1/batches/{batch_id}/runs | Page and filter run summaries by status |
@@ -171,4 +180,5 @@ See [contract details](docs/contracts.md) for schemas and the threat model. The 
 4. FastAPI and PostgreSQL persistence.
 5. Interactive dashboard and live agent adapters.
 6. Argument-aware checks, paired synthetic benchmark and cold-start timeout handling.
-7. Broader benchmarks, CI, packaging and deployment (planned).
+7. Model failure diagnostics, explicit token budgets and parsing profiles, side-by-side live comparison.
+8. Broader benchmarks, GitHub release and deployment (planned).

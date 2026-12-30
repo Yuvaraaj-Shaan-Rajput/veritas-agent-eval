@@ -114,7 +114,7 @@ function renderBatch() {
   $("empty").hidden=true;$("overview").hidden=false;
   $("batch-kind").textContent=b.kind === "experiment" ? "Synthetic benchmark" : b.kind === "demo" ? "Recorded demo" : live ? "Live local model" : "Imported batch";
   $("batch-title").textContent=b.kind === "experiment" ? "Experiment overview" : b.kind === "demo" ? "Demo overview" : live ? "Live agent overview" : "Evaluation overview";
-  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : "", live?live.model+" · "+live.digest.slice(0,12):"",b.experiment?.profile==="argument-aware"?"Argument-aware checks":b.experiment?"Legacy checks":""].filter(Boolean).join("  ·  ");
+  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : "", live?live.model+" · "+live.digest.slice(0,12)+" · "+(live.settings?.num_predict??"—")+" tokens · "+(live.settings?.parsing||"strict"):"",b.experiment?.profile==="argument-aware"?"Argument-aware checks":b.experiment?"Legacy checks":""].filter(Boolean).join("  ·  ");
   $("export").textContent=b.experiment ? "Export manifest ↓":"Export batch ↓";
   const metrics=$("metrics");
   metrics.replaceChildren();
@@ -129,6 +129,19 @@ function renderBatch() {
   } else {
     metrics.append(metric("Pass rate",pct(s.pass_rate),"Fraction of executions accepted","highlight"),metric("Failed runs",s.fail,"Rejected by the evaluator","missed"),metric("Evaluator errors",s.error,"Internal evaluation failures"));
   }
+  $("live-diagnostics").hidden=!live;
+  $("live-comparison").hidden=!live;
+  if(live) {
+    const m=live.summary, list=$("failure-list");list.replaceChildren();
+    if(m.failure_counts==null)list.append(el("p","muted","Detailed classifications unavailable for this historical batch."));
+    else {
+      const entries=Object.entries(m.failure_counts);
+      if(!entries.length) list.append(el("p","muted","No failed executions."));
+      for(const [key,count] of entries)list.append(append(el("div","check"),el("strong",null,key.replaceAll("_"," ")),el("span",null,count+" executions")));
+      list.append(el("p","muted small","Median execution "+fmtTime(m.median_execution_ns)+" · "+m.normalized_runs+" normalized · "+m.normalized_passes+" normalized passes"));
+    }
+    loadComparison(b);
+  }
   $("scenario-panel").hidden=!x;
   $("scenario-filter").hidden=!(x||live);
   $("classification-filter").hidden=!x;
@@ -136,6 +149,28 @@ function renderBatch() {
   const scenarioNames=x?order.filter(k=>x.by_scenario[k]):live?[...new Set(live.trials.map(t=>t.scenario))]:[];
   for(const name of scenarioNames)$("scenario").append(new Option(scenarioName(name),name));
   renderScenarios();renderRows();
+}
+async function loadComparison(selected) {
+  const body=$("comparison-rows");body.replaceChildren();
+  const target=selected.experiment, id=selected.batch_id;
+  try {
+    const result=await request("/v1/live-comparisons?limit=25");
+    if(state.batch?.batch_id!==id)return;
+    for(const row of result.items) {
+      const e=row.experiment;
+      if(!e||e.seed!==target.seed||e.repeats!==target.repeats||e.mode!==target.mode||
+         JSON.stringify(e.cases)!==JSON.stringify(target.cases))continue;
+      const tr=el("tr"), button=el("button","inspect-button",e.model+" · "+row.batch_id.slice(0,8)+(row.batch_id===id?" (selected)":""));
+      button.addEventListener("click",()=>selectBatch(row.batch_id));
+      tr.append(append(el("td"),button),el("td",null,(e.settings?.num_predict??"—")+" / "+(e.settings?.parsing||"strict")),
+        el("td",null,row.summary.pass+"/"+row.summary.total),el("td",null,e.summary.provider_failures),
+        el("td",null,e.summary.generated_tokens??"—"),el("td",null,fmtTime(e.summary.median_execution_ns)));
+      body.append(tr);
+    }
+    if(!body.children.length){const td=el("td","muted","No matching batches in recent history.");td.colSpan=6;body.append(append(el("tr"),td));}
+  } catch(err) {
+    if(state.batch?.batch_id===id){const td=el("td","muted","Comparison unavailable.");td.colSpan=6;body.append(append(el("tr"),td));}
+  }
 }
 function renderScenarios() {
   const x=state.batch?.kind==="experiment"?state.batch.experiment?.summary:null;
@@ -236,13 +271,16 @@ async function inspect(id) {
       const m=row.trace.model, modelSection=section("Model telemetry");
       modelSection.append(el("p","muted small",m.model+" · "+m.provider+" · seed "+m.seed));
       modelSection.append(el("p","muted small","Prompt tokens: "+(m.prompt_tokens??"unavailable")+" · Generated tokens: "+(m.generated_tokens??"unavailable")));
+      if(m.failure_kind)modelSection.append(el("p","muted","Failure: "+m.failure_kind.replaceAll("_"," ")));
       if(m.provider_failure)modelSection.append(el("div","notice","Provider failure recorded. Treat this as an unsuccessful attempt, not evidence of model quality."));
       for(const turn of m.turns.filter(t=>t&&typeof t==="object")){
         const event=el("article","tool-event "+(turn.status==="error"?"error":""));
         event.append(append(el("div","tool-title"),el("strong",null,"Model turn "+turn.turn),pill(turn.status==="ok"?"pass":"fail",turn.status)),
           el("span","tool-time",fmtTime(turn.duration_ns)+" · "+(turn.generated_tokens??"—")+" generated tokens"));
+        if(turn.done_reason)event.append(el("p","muted small","Stop reason: "+turn.done_reason+(turn.normalized?" · normalized":"")));
         if(turn.error_type)event.append(el("p","muted small",turn.error_type));
         if(turn.message){const d=jsonBlock("Assistant message",turn.message);d.open=false;event.append(d);}
+        if(turn.provider_response){const d=jsonBlock("Raw provider response",turn.provider_response);d.open=false;event.append(d);}
         modelSection.append(event);
       }
       content.append(modelSection);
@@ -253,7 +291,7 @@ async function inspect(id) {
 }
 function switchBusy(on) {
   state.loading=on;
-  for(const id of ["launch","demo","seed","repeats","live-launch","live-model","live-mode","live-seed","live-repeats"])$(id).disabled=on;
+  for(const id of ["launch","demo","seed","repeats","live-launch","live-model","live-mode","live-seed","live-repeats","live-budget","live-parsing"])$(id).disabled=on;
   $("launch").firstElementChild.textContent=on?"Running…":"Run experiment";
   $("live-launch").firstElementChild.textContent=on?"Running…":"Run live agents";
 }
@@ -261,7 +299,7 @@ async function launch(kind) {
   if(state.loading)return;
   const seed=Number($("seed").value),repeats=Number($("repeats").value);
   if(kind==="experiment"&&(!Number.isSafeInteger(seed)||!Number.isInteger(repeats)||repeats<1||repeats>100)){banner("Enter a valid seed and 1–100 repeats.");return;}
-  const livePayload={model:$("live-model").value,mode:$("live-mode").value,seed:Number($("live-seed").value),repeats:Number($("live-repeats").value)};
+  const livePayload={model:$("live-model").value,mode:$("live-mode").value,seed:Number($("live-seed").value),repeats:Number($("live-repeats").value),num_predict:Number($("live-budget").value),parsing:$("live-parsing").value};
   switchBusy(true);
   banner(kind==="live"?"Running local inference. This may take several minutes on the first run; leave this page open.":"Executing and recording "+(kind==="experiment"?16*repeats+" trials":"six demo runs")+"…");
   try {

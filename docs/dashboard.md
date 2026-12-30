@@ -9,3 +9,5 @@ The manifest download contains experiment metadata and trial labels, not full tr
 ## Browser smoke check
 
 Start the server with an empty disposable SQLite database. Install Playwright separately if desired. The browser smoke script requires Chromium (either installed via `python -m playwright install chromium` or via its command-line path option). Run it with the local server URL. It creates a seeded experiment and demo, verifies filters and pagination, opens a detected wrong-argument trace, tests manifest download and restores saved history on reload. It also checks a 390px viewport. The script writes test records to the configured database, so use a disposable database.
+
+The v0.8 live form selects per-turn token budgets and strict or explicit think-suffix parsing. The diagnostics panel displays terminal categories and normalization counts. The comparable batches panel shows recent matched batches and labels their settings; it does not infer missing historical timing.

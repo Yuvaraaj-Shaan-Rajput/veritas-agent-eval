@@ -50,6 +50,8 @@ def main(argv=None) -> int:
     live.add_argument("--repeats", type=int, default=1)
     live.add_argument("--mode", choices=["clean", "transient-error", "both"], default="clean")
     live.add_argument("--out-dir", type=Path)
+    live.add_argument("--num-predict", type=int, choices=[512, 1024, 2048], default=512)
+    live.add_argument("--parsing", choices=["strict", "think-suffix"], default="strict")
     args = parser.parse_args(argv)
     try:
         if args.command == "live":
@@ -60,7 +62,7 @@ def main(argv=None) -> int:
                 raise ValueError("output directory already exists")
             try:
                 cases, runs, traces, report, manifest = execute_live(
-                    OllamaClient(), args.model, args.seed, args.repeats, args.mode
+                    OllamaClient(), args.model, args.seed, args.repeats, args.mode, args.num_predict, args.parsing
                 )
             except ProviderError as exc:
                 print(f"veritas: {exc}", file=sys.stderr)

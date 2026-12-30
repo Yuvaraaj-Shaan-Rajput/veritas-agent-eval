@@ -107,7 +107,7 @@ class Invalid(ScriptedProvider):
 def test_invalid_final_answer():
     _, records, traces, report, _ = execute_live(Invalid())
     assert report["summary"]["fail"] == 2
-    assert all(t["error_type"] == "AgentProtocolError" for t in traces)
+    assert all(t["error_type"] == "InvalidFinalJSON" for t in traces)
     assert all(t["model"]["turns"][0]["message"]["content"] == "not JSON" for t in traces)
 
 

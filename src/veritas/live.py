@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from statistics import median
 from copy import deepcopy
 from time import perf_counter_ns
 from urllib.error import URLError
@@ -17,6 +19,8 @@ MODES = ("clean", "transient-error", "both")
 BASE = "http://127.0.0.1:11434"
 MAX_TURNS = 5
 MAX_CALLS = 6
+TOKEN_BUDGETS = (512, 1024, 2048)
+PARSING_MODES = ("strict", "think-suffix")
 SYSTEM = (
     "You are a tool-using agent. Call the relevant tool before answering. "
     "When a tool reports ConnectionError, try that same call again once. "
@@ -64,6 +68,14 @@ class AgentProtocolError(ValueError):
     """The model did not return a valid tool call or final JSON object."""
 
 
+class TokenBudgetExceeded(AgentProtocolError):
+    """The provider explicitly reported a truncated response."""
+
+
+class InvalidFinalJSON(AgentProtocolError):
+    """The final response violates the declared JSON format."""
+
+
 class BudgetExceeded(RuntimeError):
     """The agent exhausted its turn or tool-call budget."""
 
@@ -93,6 +105,7 @@ def _json_load(text):
 class OllamaClient:
     def __init__(self, timeout=90, startup_timeout=240):
         self.timeout = timeout
+        self.num_predict = 512
         self.startup_timeout = startup_timeout
         self.opener = build_opener(ProxyHandler({}), _NoRedirect())
 
@@ -134,7 +147,7 @@ class OllamaClient:
         return self._request("/api/chat", {
             "model": model, "messages": messages, "tools": tools,
             "stream": False, "think": False,
-            "options": {"temperature": 0, "seed": seed, "num_ctx": 4096, "num_predict": 512},
+            "options": {"temperature": 0, "seed": seed, "num_ctx": 4096, "num_predict": self.num_predict},
         }, timeout=self.startup_timeout if len(messages) == 2 else self.timeout)
 
 
@@ -160,7 +173,25 @@ def _message(response):
     return result, calls
 
 
-def _run_agent(call, client, model, prompt, seed, turns):
+def _parse_final(content, parsing):
+    """Strict JSON, or explicit opt-in stripping of a single think terminator."""
+    normalized = False
+    candidate = content
+    if parsing == "think-suffix" and content.count("</think>") == 1:
+        prefix, suffix = content.split("</think>", 1)
+        if prefix.count("<think>") <= 1 and "<think>" not in suffix:
+            candidate = suffix
+            normalized = True
+    try:
+        output = _json_load(candidate)
+        if not isinstance(output, dict):
+            raise ValueError("expected JSON object")
+        return snapshot(output), normalized
+    except (ValueError, RecursionError) as exc:
+        raise InvalidFinalJSON("final answer was not a JSON object") from exc
+
+
+def _run_agent(call, client, model, prompt, seed, turns, parsing="strict"):
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]
     call_count = 0
     for index in range(1, MAX_TURNS + 1):
@@ -169,6 +200,7 @@ def _run_agent(call, client, model, prompt, seed, turns):
         turns.append(event)
         try:
             response = client.chat(model, deepcopy(messages), deepcopy(TOOLS), seed)
+            event["provider_response"] = snapshot(response)
             message, requested = _message(response)
             event.update({"status": "ok", "message": message,
                           "prompt_tokens": _count(response, "prompt_eval_count"),
@@ -180,15 +212,13 @@ def _run_agent(call, client, model, prompt, seed, turns):
             raise
         finally:
             event["duration_ns"] = perf_counter_ns() - start
+        if response.get("done_reason") == "length":
+            raise TokenBudgetExceeded("provider reported response truncation")
         messages.append(message)
         if not requested:
-            try:
-                output = _json_load(message["content"])
-                if not isinstance(output, dict):
-                    raise ValueError("expected JSON object")
-                return snapshot(output)
-            except (ValueError, RecursionError) as exc:
-                raise AgentProtocolError("final answer was not a JSON object") from exc
+            output, normalized = _parse_final(message["content"], parsing)
+            event["normalized"] = normalized
+            return output
         if call_count + len(requested) > MAX_CALLS:
             raise BudgetExceeded("tool call limit reached")
         for request in requested:
@@ -231,7 +261,36 @@ def _sum_known(events, field):
     return sum(values) if values and all(type(v) is int for v in values) else None
 
 
-def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
+def _failure_kind(trace, verdict):
+    if verdict["status"] == "pass":
+        return None
+    if verdict["status"] == "error":
+        return "evaluator_error"
+    if trace["model"]["provider_failure"]:
+        return "provider_timeout" if trace.get("error_type") == "ProviderTimeout" else "provider_failure"
+    known = {"TokenBudgetExceeded": "token_budget", "InvalidFinalJSON": "invalid_json",
+             "AgentProtocolError": "invalid_tool_protocol", "BudgetExceeded": "agent_budget"}
+    if trace.get("error_type"):
+        return known.get(trace["error_type"], "execution_failure")
+    # Required tool evidence takes precedence over output mismatch when both fail.
+    failed = [c for c in verdict["checks"] if c["status"] == "fail"]
+    if any(c["check_id"] in ("pricing-tool", "inventory-tool") for c in failed):
+        calls = trace["calls"]
+        if not calls:
+            return "missing_tool_call"
+        if all(c["status"] == "error" for c in calls):
+            return "tool_failure"
+        return "wrong_or_missing_tool_arguments"
+    return "output_mismatch"
+
+
+def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean",
+                 num_predict=512, parsing="strict"):
+    if type(num_predict) is not int or num_predict not in TOKEN_BUDGETS or parsing not in PARSING_MODES:
+        raise ValueError("unsupported token budget or parsing mode")
+    # The real transport consumes this value; scripted test providers need not generate tokens.
+    if hasattr(client, "num_predict"):
+        client.num_predict = num_predict
     if model not in MODELS or mode not in MODES:
         raise ValueError("unsupported model or mode")
     if type(seed) is not int or not 0 <= seed <= 2**31 - 2 or type(repeats) is not int or not 1 <= repeats <= 3:
@@ -248,7 +307,7 @@ def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
                 turns = []
                 actual_seed = (seed + repeat - 1) % (2**31 - 1)
                 def agent(call):
-                    return _run_agent(call, client, model, case["task"], actual_seed, turns)
+                    return _run_agent(call, client, model, case["task"], actual_seed, turns, parsing)
                 record, trace = capture(run_id, case_id, agent, _registry(scenario))
                 failed_provider = any(t.get("provider_failure", False) for t in turns)
                 trace["model"] = {**identity, "provider": "ollama", "seed": actual_seed,
@@ -261,16 +320,26 @@ def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
                                "repeat": repeat, "seed": actual_seed,
                                "provider_failure": failed_provider})
     report = evaluate_batch(parse_cases(cases), parse_runs(records), traces)
-    observed = {row["run_id"]: row["status"] for row in report["runs"]}
-    for trial in trials:
-        trial["observed_status"] = observed[trial["run_id"]]
+    observed = {row["run_id"]: row for row in report["runs"]}
+    for trial, trace in zip(trials, traces):
+        verdict = observed[trial["run_id"]]
+        trial["observed_status"] = verdict["status"]
+        trial["failure_kind"] = _failure_kind(trace, verdict)
+        trial["duration_ns"] = trace["duration_ns"]
+        trial["normalized"] = any(t.get("normalized", False) for t in trace["model"]["turns"])
+        trace["model"]["failure_kind"] = trial["failure_kind"]
     manifest = {
         "schema_version": "0.1", "kind": "live", "provider": "ollama", **identity,
         "seed": seed, "repeats": repeats, "mode": mode,
-        "settings": {"temperature": 0, "num_ctx": 4096, "num_predict": 512,
+        "settings": {"temperature": 0, "num_ctx": 4096, "num_predict": num_predict, "parsing": parsing,
                      "max_turns": MAX_TURNS, "max_calls": MAX_CALLS, "think": False},
         "cases": cases, "trials": trials,
         "summary": {"provider_failures": sum(t["provider_failure"] for t in trials),
+                    "failure_counts": dict(Counter(t["failure_kind"] for t in trials if t["failure_kind"])),
+                    "normalized_runs": sum(t["normalized"] for t in trials),
+                    "normalized_passes": sum(t["normalized"] and t["observed_status"] == "pass" for t in trials),
+                    "median_execution_ns": median(t["duration_ns"] for t in trials),
+                    "total_execution_ns": sum(t["duration_ns"] for t in trials),
                     "model_turns": sum(len(t["model"]["turns"]) for t in traces),
                     "prompt_tokens": _sum_known([t["model"] for t in traces], "prompt_tokens"),
                     "generated_tokens": _sum_known([t["model"] for t in traces], "generated_tokens")},

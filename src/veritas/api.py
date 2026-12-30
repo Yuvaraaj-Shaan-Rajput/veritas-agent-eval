@@ -35,6 +35,8 @@ class LiveRequest(BaseModel):
     seed: int = Field(default=42, ge=0, le=2**31 - 2)
     repeats: int = Field(default=1, ge=1, le=3)
     mode: Literal["clean", "transient-error", "both"] = "clean"
+    num_predict: Literal[512, 1024, 2048] = 512
+    parsing: Literal["strict", "think-suffix"] = "strict"
 
 
 class EvaluationRequest(BaseModel):
@@ -117,7 +119,7 @@ def create_app(database_url: str | None = None, live_client_factory=None):
         try:
             client = (live_client_factory or OllamaClient)()
             cases, records, traces, report, manifest = execute_live(
-                client, payload.model, payload.seed, payload.repeats, payload.mode
+                client, payload.model, payload.seed, payload.repeats, payload.mode, payload.num_predict, payload.parsing
             )
             return store(request).save("live", cases, records, traces, report, manifest)
         except ProviderError as exc:
@@ -134,6 +136,10 @@ def create_app(database_url: str | None = None, live_client_factory=None):
         except (ContractError, RecursionError) as exc:
             raise HTTPException(422, "Invalid evaluation contract") from exc
         return store(request).save("imported", payload.cases, payload.runs, payload.traces or [], report)
+
+    @app.get("/v1/live-comparisons")
+    def live_comparisons(request: Request, limit: Limit = 25):
+        return {"items": store(request).list_live_comparisons(limit)}
 
     @app.get("/v1/batches")
     def list_batches(request: Request, limit: Limit = 25, offset: Offset = 0):
