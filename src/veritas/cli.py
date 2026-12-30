@@ -34,11 +34,31 @@ def main(argv=None) -> int:
     evaluate.add_argument("--runs", type=Path, required=True)
     evaluate.add_argument("--out", type=Path)
     evaluate.add_argument("--strict", action="store_true", help="exit 1 if any run fails or errors")
+    demo = sub.add_parser("run-demo", help="record and score six local scripts")
+    demo.add_argument("--cases", type=Path, default=Path("examples/cases.json"))
+    demo.add_argument("--out-dir", type=Path)
+    demo.add_argument("--strict", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.out and args.out.resolve() in (args.cases.resolve(), args.runs.resolve()):
-            raise ContractError("output must not overwrite an input file")
-        report = evaluate_batch(parse_cases(_load(args.cases)), parse_runs(_load(args.runs)))
+        cases = parse_cases(_load(args.cases))
+        if args.command == "run-demo":
+            from uuid import uuid4
+            from .demo import execute_demo
+
+            folder = args.out_dir or Path("outputs") / uuid4().hex
+            runs, traces = execute_demo()
+            report = evaluate_batch(cases, parse_runs(runs))
+            folder.mkdir(parents=True, exist_ok=False)
+            for filename, data in [("runs.json", runs), ("traces.json", traces)]:
+                (folder / filename).write_text(
+                    json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+                )
+            args.out = folder / "report.json"
+            print(f"Recorded runs and traces in {folder}")
+        else:
+            if args.out and args.out.resolve() in (args.cases.resolve(), args.runs.resolve()):
+                raise ContractError("output must not overwrite an input file")
+            report = evaluate_batch(cases, parse_runs(_load(args.runs)))
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")

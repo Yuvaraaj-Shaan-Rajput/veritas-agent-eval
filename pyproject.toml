@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "veritas-agent-eval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independent, deterministic evaluation of recorded AI agent executions"
 requires-python = ">=3.10"
 dependencies = []

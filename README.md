@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.1.0 · first milestone. A deterministic, model-independent evaluation core for recorded AI agent executions. No live model, backend service or database is implemented yet.
+Version 0.2.0 · local runner and telemetry. A deterministic, model-independent evaluation core for recorded AI agent executions. No live model, backend service or database is implemented yet.
 
 ## Problem
 
@@ -12,10 +12,19 @@ A plausible answer or a self-reported successful tool call does not establish ta
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m veritas.cli run-demo
 .\.venv\Scripts\python.exe -m veritas.cli evaluate --cases examples/cases.json --runs examples/runs.json --out outputs/report.json
 ```
 
 Linux/macOS: create a virtual environment with `python3 -m venv .venv` and use `.venv/bin/python` for the remaining commands. The runtime uses only the Python standard library. The package also installs the `veritas` console entry point.
+
+## Inspect a captured run
+
+Run `run-demo` from the project root. Each invocation creates a fresh directory under outputs. Use `--out-dir outputs/demo` for a fixed path that must be new. The command runs six Python scripts against two in-memory tools. It never reads examples/runs.json. The separate evaluate command above scores the original hand-written fixtures.
+
+Open traces.json in the new directory and find inventory-tool-error. Its lookup raises KeyError. The script recovers with a correct cached answer, so runs.json shows a completed execution. In report.json the stock and SKU checks pass, but the required tool check fails. The final script crashes after a successful lookup, leaving a null output and a preserved call record. Both batches yield two passes and four failures.
+
+To replay the captured batch, pass its runs.json to evaluate with the same cases file. Only traces.json contains variable timing data.
 
 ## Initial synthetic evaluation
 
@@ -42,15 +51,13 @@ The six hand-authored executions exercise two fictional tasks (refund calculatio
 - Emit deterministic reports for fixed input order; do not introduce timestamps or external model calls in the evaluator.
 - Validate inputs through `parse_cases` / `parse_runs` or the CLI. The dataclasses are internal typed representations, not a substitute for validation.
 
-See [contract details](docs/contracts.md) for schemas and the threat model. The tool-call records are supplied fixtures, not authenticated telemetry. A forged trace could defeat these checks; collector-owned execution events and transport validation are planned. Semantic judgments, policy checks, cost tracking, fault injection, persistence, API, UI, CI and live-agent benchmarks are not implemented in v0.1.
+See [contract details](docs/contracts.md) for schemas and the threat model. The runner records calls made through its callback. It provides no isolation or authentication. Use synthetic data because arguments and results are saved in plain text.
 
 ## Milestones
 
-1. Deterministic evaluation core and contracts (this version).
-2. Collector-owned execution traces and telemetry.
+1. Deterministic evaluation core and contracts.
+2. Local execution traces and telemetry (this version).
 3. Reproducible fault injection and experimental runner.
 4. FastAPI and PostgreSQL persistence.
 5. Interactive dashboard and live agent adapters.
 6. Benchmarks, CI, packaging, deployment and documentation.
-
-This starter was AI-assisted. Review and extend the code before representing it as your own independently engineered work. No existing coursework repository is modified or imported.

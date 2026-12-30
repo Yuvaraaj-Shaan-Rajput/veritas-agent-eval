@@ -1,4 +1,4 @@
-# v0.1 contracts
+# Evaluation contracts
 
 ## Trusted cases
 
@@ -20,4 +20,12 @@ A separate JSON array. Each run has unique nonempty `run_id`, `case_id` referrin
 
 ## Trust boundary and scope
 
-The caller is responsible for providing trusted expected values and authentic observations. In v0.1, both files are local fixtures; no authentication, remote input, execution sandbox or live collector is implemented. The evaluator does not execute code contained in the files. Neither an agent-supplied expected value nor an agent's textual statement about tools is treated as evidence by the evaluator. A forged input trace can still misrepresent an execution. Future milestones will have a runner own the tool events, record actual responses and enforce capture-time contracts. Deterministic checks only establish whether the recorded output satisfies the chosen specification; they do not establish universal correctness or safety.
+The caller is responsible for providing trusted expected values and authentic observations. In v0.1, both files are local fixtures; no authentication, remote input, execution sandbox or live collector is implemented. The evaluator does not execute code contained in the files. Neither an agent-supplied expected value nor an agent's textual statement about tools is treated as evidence by the evaluator. A forged input trace can still misrepresent an execution. Deterministic checks only establish whether the recorded output satisfies the chosen specification; they do not establish universal correctness or safety.
+
+## v0.2 local runner
+
+Use `capture(run_id, case_id, agent, tools)` from veritas.runner with a trusted synchronous Python callable and a mapping of names to functions. It returns a validated run dictionary and a trace dictionary. The agent receives a callback invoked as `call("inventory.get", sku="A123")`. See src/veritas/demo.py for examples.
+
+Join runs and traces on run_id within a batch, then match calls by call_id. The runner snapshots finite JSON keyword arguments before invocation and results before returning to the agent. Invalid arguments can leave an error event without arguments. A tool exception records its class and propagates to the agent. An unhandled exception marks the execution failed. Durations use a monotonic clock in nanoseconds and include instrumentation overhead.
+
+Only calls routed through the callback are observable. The evaluator checks successful call names and counts. Arguments and results are diagnostic only. Plaintext traces can include sensitive data. There is no redaction, process isolation, timeout or tamper protection.
