@@ -38,8 +38,30 @@ def main(argv=None) -> int:
     demo.add_argument("--cases", type=Path, default=Path("examples/cases.json"))
     demo.add_argument("--out-dir", type=Path)
     demo.add_argument("--strict", action="store_true")
+    experiment = sub.add_parser("experiment", help="run a seeded synthetic fault experiment")
+    experiment.add_argument("--cases", type=Path, default=Path("examples/cases.json"))
+    experiment.add_argument("--seed", type=int, default=42)
+    experiment.add_argument("--repeats", type=int, default=3)
+    experiment.add_argument("--out-dir", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "experiment":
+            from uuid import uuid4
+            from .experiments import run_experiment
+
+            folder = args.out_dir or Path("outputs") / uuid4().hex
+            runs, traces, report, experiment = run_experiment(
+                _load(args.cases), args.seed, args.repeats
+            )
+            folder.mkdir(parents=True, exist_ok=False)
+            for filename, data in [("runs.json", runs), ("traces.json", traces),
+                                   ("report.json", report), ("experiment.json", experiment)]:
+                (folder / filename).write_text(
+                    json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+                )
+            print(json.dumps(experiment["summary"], indent=2))
+            print(f"Wrote {folder}")
+            return 0
         cases = parse_cases(_load(args.cases))
         if args.command == "run-demo":
             from uuid import uuid4

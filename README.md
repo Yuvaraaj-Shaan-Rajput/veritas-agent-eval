@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.2.0 · local runner and telemetry. A deterministic, model-independent evaluation core for recorded AI agent executions. No live model, backend service or database is implemented yet.
+Version 0.3.0 · reproducible fault experiments. A deterministic, model-independent evaluation core for recorded AI agent executions. No live model, backend service or database is implemented yet.
 
 ## Problem
 
@@ -41,6 +41,38 @@ The six hand-authored executions exercise two fictional tasks (refund calculatio
 
 `outputs/report.json` contains a run-level verdict, per-check verdict and explanation, and aggregate pass/fail/error counts. The default CLI exits 0 when evaluation completes, even for failed agent runs. Add `--strict` to exit 1 when any run fails or errors (useful for a quality gate). Malformed inputs or I/O failures exit 2.
 
+## Fault-injection experiment
+
+```powershell
+.\.venv\Scripts\python.exe -m veritas.cli experiment --seed 42 --repeats 3 --out-dir outputs/experiment
+```
+
+Use a fresh output directory each time, or omit --out-dir for a unique directory.
+The experiment crosses both fictional tasks with eight scenarios, repeating each combination three times. The seed controls trial order and the magnitude of numerical corruption. Ground truth is defined by the experiment before execution, including a domain rule that the requested SKU must be R1 for pricing and A123 for inventory. Use the bundled cases for the documented benchmark. Changing checks through --cases tests an alternate evaluator specification against the same scenario labels.
+
+| Scenario | Injection | Desired verdict | v0.3 verdict |
+|---|---|---|---|
+| clean | None | Pass | Pass |
+| wrong-output | Alter output quantity | Fail | Fail |
+| skipped-tool | Use cached answer without a tool | Fail | Fail |
+| corrupt-response | Change the tool's returned number | Fail | Fail |
+| persistent-error | Tool raises ConnectionError | Fail | Fail |
+| transient-recovery | First call fails, retry succeeds | Pass | Pass |
+| agent-crash | Exception after lookup | Fail | Fail |
+| wrong-argument | Wrong SKU, provider returns correct cached result | Fail | Pass |
+
+Default result: 48 runs, 18 evaluator passes, 30 failures, no evaluator errors. Ground truth calls for 36 rejections and 12 acceptances. Of the 36 violations, 30 are rejected (83.33% detection), six escape detection. All 12 valid runs are accepted. Overall verdict agreement is 42/48 (87.5%). A positive classification means a detected violation. Evaluation errors are counted separately and do not count as correct classifications. Rates use all relevant labeled runs as denominators.
+
+The six false negatives reveal a known limitation: the evaluator counts successful calls by name and cannot check SKU arguments. The trace records the wrong SKU. These constructed repeated trials measure behavior on this specific fixture, not general model reliability. The runs are scripted Python, not LLM calls.
+
+Artifacts:
+- runs.json: compact evaluations inputs.
+- traces.json: tool observations, including retry events and durations.
+- report.json: existing deterministic per-check report.
+- experiment.json: seed, case definitions, trial configuration, expected and observed verdicts, confusion counts and per-scenario results.
+
+Re-running with the same case definitions, seed, repeats and Python implementation reproduces the trial order, perturbations, runs and report. Durations are measured anew. The experiment command exits 0 on successful completion even when faults are detected or missed.
+
 ## Engineering decisions
 
 - Keep case specifications outside observed run records; reject unexpected fields and duplicate IDs. This is a contract boundary, not yet an authenticated trust boundary.
@@ -56,8 +88,8 @@ See [contract details](docs/contracts.md) for schemas and the threat model. The 
 ## Milestones
 
 1. Deterministic evaluation core and contracts.
-2. Local execution traces and telemetry (this version).
-3. Reproducible fault injection and experimental runner.
+2. Local execution traces and telemetry.
+3. Reproducible fault injection and experimental runner (this version).
 4. FastAPI and PostgreSQL persistence.
 5. Interactive dashboard and live agent adapters.
 6. Benchmarks, CI, packaging, deployment and documentation.

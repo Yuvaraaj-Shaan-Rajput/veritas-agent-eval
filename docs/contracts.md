@@ -29,3 +29,9 @@ Use `capture(run_id, case_id, agent, tools)` from veritas.runner with a trusted 
 Join runs and traces on run_id within a batch, then match calls by call_id. The runner snapshots finite JSON keyword arguments before invocation and results before returning to the agent. Invalid arguments can leave an error event without arguments. A tool exception records its class and propagates to the agent. An unhandled exception marks the execution failed. Durations use a monotonic clock in nanoseconds and include instrumentation overhead.
 
 Only calls routed through the callback are observable. The evaluator checks successful call names and counts. Arguments and results are diagnostic only. Plaintext traces can include sensitive data. There is no redaction, process isolation, timeout or tamper protection.
+
+## v0.3 experiment manifest
+
+The experiment is a batch of trusted local scripts. experiment.json contains the input case definitions, seed, repeats per task/scenario pair, trial list, and aggregate comparison of independently assigned scenario labels against evaluator verdicts. The trial run_id joins runs.json, traces.json and report.json. Numerical delta is zero for scenarios without numerical perturbation. The seed changes trial order and numeric deltas. Timing is excluded from reproducibility claims.
+
+The ground-truth policy requires correct SKU arguments in addition to successful task completion. A recovered transient error is a valid execution. False negatives for the wrong-argument scenario are expected with the current evaluator. No fault labels are provided to the evaluator. The experiment only supports the two bundled fictional tasks, and its labels are fixed to those task requirements. It does not exercise real service outages or real LLM agents.
