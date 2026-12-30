@@ -18,7 +18,7 @@ from . import __version__
 from .contracts import ContractError, parse_cases, parse_runs
 from .demo import execute_demo
 from .engine import evaluate_batch
-from .experiments import run_experiment
+from .experiments import run_experiment, strict_cases
 from .store import Store
 from .live import OllamaClient, ProviderError, execute_live
 
@@ -41,6 +41,7 @@ class EvaluationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     cases: list[dict[str, Any]] = Field(min_length=1, max_length=1000)
     runs: list[dict[str, Any]] = Field(min_length=1, max_length=2000)
+    traces: list[dict[str, Any]] | None = Field(default=None, max_length=2000)
 
 
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -105,7 +106,7 @@ def create_app(database_url: str | None = None, live_client_factory=None):
 
     @app.post("/v1/experiments", status_code=201)
     def experiment(payload: ExperimentRequest, request: Request):
-        cases = builtin_cases()
+        cases = strict_cases(builtin_cases())
         records, traces, report, manifest = run_experiment(cases, payload.seed, payload.repeats)
         return store(request).save("experiment", cases, records, traces, report, manifest)
 
@@ -127,10 +128,12 @@ def create_app(database_url: str | None = None, live_client_factory=None):
     @app.post("/v1/evaluations", status_code=201)
     def evaluate(payload: EvaluationRequest, request: Request):
         try:
-            report = evaluate_batch(parse_cases(payload.cases), parse_runs(payload.runs))
+            report = evaluate_batch(parse_cases(payload.cases), parse_runs(payload.runs), payload.traces)
+            if payload.traces and {t["run_id"] for t in payload.traces} != {r["run_id"] for r in payload.runs}:
+                raise ContractError("imported traces must cover the whole batch")
         except (ContractError, RecursionError) as exc:
             raise HTTPException(422, "Invalid evaluation contract") from exc
-        return store(request).save("imported", payload.cases, payload.runs, [], report)
+        return store(request).save("imported", payload.cases, payload.runs, payload.traces or [], report)
 
     @app.get("/v1/batches")
     def list_batches(request: Request, limit: Limit = 25, offset: Offset = 0):

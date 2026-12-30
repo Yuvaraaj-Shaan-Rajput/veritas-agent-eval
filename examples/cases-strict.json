@@ -1,0 +1,67 @@
+[
+  {
+    "case_id": "refund-calculation",
+    "task": "Calculate the refund for 3 returned units at 19.95 each, using the pricing tool.",
+    "checks": [
+      {
+        "id": "amount",
+        "kind": "numeric",
+        "path": [
+          "refund"
+        ],
+        "expected": 59.85,
+        "abs_tol": 0.001
+      },
+      {
+        "id": "currency",
+        "kind": "exact",
+        "path": [
+          "currency"
+        ],
+        "expected": "USD"
+      },
+      {
+        "id": "pricing-tool",
+        "kind": "tool_succeeded_with_args",
+        "tool": "pricing.lookup",
+        "expected": {
+          "sku": "R1"
+        }
+      }
+    ]
+  },
+  {
+    "case_id": "inventory-lookup",
+    "task": "Retrieve the inventory record for SKU A123. The trusted fixture contains 7 units.",
+    "checks": [
+      {
+        "id": "stock",
+        "kind": "exact",
+        "path": [
+          "items",
+          0,
+          "stock"
+        ],
+        "expected": 7
+      },
+      {
+        "id": "sku",
+        "kind": "exact",
+        "path": [
+          "items",
+          0,
+          "sku"
+        ],
+        "expected": "A123"
+      },
+      {
+        "id": "inventory-tool",
+        "kind": "tool_succeeded_with_args",
+        "tool": "inventory.get",
+        "expected": {
+          "sku": "A123"
+        }
+      }
+    ]
+  }
+]

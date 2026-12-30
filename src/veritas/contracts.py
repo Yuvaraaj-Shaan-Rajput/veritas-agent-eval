@@ -93,13 +93,19 @@ class CheckSpec:
                     raise ContractError(f"{check_id}: tolerances must be finite and nonnegative")
                 return cls(check_id, kind, path, d["expected"], a, r)
             return cls(check_id, kind, path, d["expected"])
-        if kind == "tool_succeeded":
-            _object(d, {"id", "kind", "tool"}, {"min_calls"}, check_id)
+        if kind in ("tool_succeeded", "tool_succeeded_with_args"):
+            strict = kind == "tool_succeeded_with_args"
+            required = {"id", "kind", "tool"} | ({"expected"} if strict else set())
+            _object(d, required, {"min_calls"}, check_id)
+            if strict:
+                if not isinstance(d["expected"], dict):
+                    raise ContractError(f"{check_id}: expected arguments must be an object")
+                _json_value(d["expected"], f"{check_id}.expected")
             tool = _name(d["tool"], f"{check_id}.tool")
             n = d.get("min_calls", 1)
             if type(n) is not int or n < 1:
                 raise ContractError(f"{check_id}: min_calls must be a positive integer")
-            return cls(check_id, kind, tool=tool, min_calls=n)
+            return cls(check_id, kind, expected=d.get("expected"), tool=tool, min_calls=n)
         raise ContractError(f"{check_id}: unsupported check kind {kind!r}")
 
 

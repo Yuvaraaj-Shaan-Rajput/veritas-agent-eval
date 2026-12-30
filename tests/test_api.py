@@ -11,7 +11,7 @@ from sqlalchemy.schema import CreateTable
 
 from veritas.api import create_app, builtin_cases
 from veritas.store import batches, runs, Store
-from veritas.experiments import run_experiment
+from veritas.experiments import run_experiment, strict_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 PG_URL = os.getenv("VERITAS_TEST_POSTGRES_URL")
@@ -30,7 +30,7 @@ def client(url):
 
 def test_health(client):
     assert client.get("/health").json() == {
-        "status": "ok", "database": "sqlite", "version": "0.6.0"
+        "status": "ok", "database": "sqlite", "version": "0.7.0"
     }
 
 
@@ -44,9 +44,10 @@ def test_experiment_round_trip(client):
     row = response.json()
     batch_id = row["batch_id"]
     assert row["summary"]["total"] == 48
-    assert row["experiment"]["summary"]["false_negative"] == 6
+    assert row["experiment"]["summary"]["false_negative"] == 0
+    assert row["experiment"]["baseline"]["summary"]["false_negative"] == 6
     assert client.get(f"/v1/batches/{batch_id}").json() == row
-    records, traces, report, manifest = run_experiment(builtin_cases())
+    records, traces, report, manifest = run_experiment(strict_cases(builtin_cases()))
     assert row["experiment"] == manifest
     items = client.get(f"/v1/batches/{batch_id}/runs").json()["items"]
     assert [item["run_id"] for item in items] == [r["run_id"] for r in records]
@@ -142,7 +143,7 @@ def test_live_postgresql():
     with TestClient(create_app(PG_URL)) as client:
         assert client.get(f"/v1/batches/{batch_id}").json() == batch
         rows = client.get(f"/v1/batches/{batch_id}/runs?status=fail").json()["items"]
-        assert len(rows) == 10
+        assert len(rows) == 12
         for row in rows:
             data = client.get(f"/v1/batches/{batch_id}/runs/{row['run_id']}").json()
             assert data["verdict"]["status"] == "fail"

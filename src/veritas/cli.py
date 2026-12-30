@@ -33,13 +33,14 @@ def main(argv=None) -> int:
     evaluate.add_argument("--cases", type=Path, required=True)
     evaluate.add_argument("--runs", type=Path, required=True)
     evaluate.add_argument("--out", type=Path)
+    evaluate.add_argument("--traces", type=Path, help="collector trace array for argument-aware checks")
     evaluate.add_argument("--strict", action="store_true", help="exit 1 if any run fails or errors")
     demo = sub.add_parser("run-demo", help="record and score six local scripts")
     demo.add_argument("--cases", type=Path, default=Path("examples/cases.json"))
     demo.add_argument("--out-dir", type=Path)
     demo.add_argument("--strict", action="store_true")
     experiment = sub.add_parser("experiment", help="run a seeded synthetic fault experiment")
-    experiment.add_argument("--cases", type=Path, default=Path("examples/cases.json"))
+    experiment.add_argument("--cases", type=Path, default=Path("examples/cases-strict.json"))
     experiment.add_argument("--seed", type=int, default=42)
     experiment.add_argument("--repeats", type=int, default=3)
     experiment.add_argument("--out-dir", type=Path)
@@ -100,7 +101,7 @@ def main(argv=None) -> int:
 
             folder = args.out_dir or Path("outputs") / uuid4().hex
             runs, traces = execute_demo()
-            report = evaluate_batch(cases, parse_runs(runs))
+            report = evaluate_batch(cases, parse_runs(runs), traces)
             folder.mkdir(parents=True, exist_ok=False)
             for filename, data in [("runs.json", runs), ("traces.json", traces)]:
                 (folder / filename).write_text(
@@ -109,9 +110,9 @@ def main(argv=None) -> int:
             args.out = folder / "report.json"
             print(f"Recorded runs and traces in {folder}")
         else:
-            if args.out and args.out.resolve() in (args.cases.resolve(), args.runs.resolve()):
+            if args.out and args.out.resolve() in [p.resolve() for p in (args.cases, args.runs, args.traces) if p]:
                 raise ContractError("output must not overwrite an input file")
-            report = evaluate_batch(cases, parse_runs(_load(args.runs)))
+            report = evaluate_batch(cases, parse_runs(_load(args.runs)), _load(args.traces) if args.traces else None)
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")

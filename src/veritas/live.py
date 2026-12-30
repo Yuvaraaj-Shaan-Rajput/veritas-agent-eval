@@ -29,14 +29,14 @@ LIVE_CASES = [
      "checks": [
          {"id": "amount", "kind": "numeric", "path": ["refund"], "expected": 59.85, "abs_tol": 0.001},
          {"id": "currency", "kind": "exact", "path": ["currency"], "expected": "USD"},
-         {"id": "pricing-tool", "kind": "tool_succeeded", "tool": "pricing.lookup"},
+         {"id": "pricing-tool", "kind": "tool_succeeded_with_args", "tool": "pricing.lookup", "expected": {"sku": "R1"}},
      ]},
     {"case_id": "inventory-lookup",
      "task": 'Retrieve the available stock for SKU A123 with the inventory tool. Output a JSON object with an items array of one object containing string sku and integer stock.',
      "checks": [
          {"id": "stock", "kind": "exact", "path": ["items", 0, "stock"], "expected": 7},
          {"id": "sku", "kind": "exact", "path": ["items", 0, "sku"], "expected": "A123"},
-         {"id": "inventory-tool", "kind": "tool_succeeded", "tool": "inventory.get"},
+         {"id": "inventory-tool", "kind": "tool_succeeded_with_args", "tool": "inventory.get", "expected": {"sku": "A123"}},
      ]},
 ]
 TOOL_MAP = {"pricing_lookup": "pricing.lookup", "inventory_get": "inventory.get"}
@@ -54,6 +54,10 @@ TOOLS = [
 
 class ProviderError(RuntimeError):
     """Connection, HTTP, or provider-protocol failure."""
+
+
+class ProviderTimeout(ProviderError):
+    """The local provider did not respond within the configured socket timeout."""
 
 
 class AgentProtocolError(ValueError):
@@ -87,8 +91,9 @@ def _json_load(text):
 
 
 class OllamaClient:
-    def __init__(self, timeout=90):
+    def __init__(self, timeout=90, startup_timeout=240):
         self.timeout = timeout
+        self.startup_timeout = startup_timeout
         self.opener = build_opener(ProxyHandler({}), _NoRedirect())
 
     def _request(self, path, payload=None, timeout=None):
@@ -106,6 +111,10 @@ class OllamaClient:
                 raise ProviderError("Ollama returned an invalid response")
             return data
         except (OSError, URLError, ValueError) as exc:
+            if isinstance(exc, TimeoutError) or (
+                isinstance(exc, URLError) and isinstance(exc.reason, TimeoutError)
+            ):
+                raise ProviderTimeout("Local Ollama request timed out.") from exc
             raise ProviderError("Local Ollama request failed. Check that Ollama is running and the model is installed.") from exc
 
     def check(self, model):
@@ -126,7 +135,7 @@ class OllamaClient:
             "model": model, "messages": messages, "tools": tools,
             "stream": False, "think": False,
             "options": {"temperature": 0, "seed": seed, "num_ctx": 4096, "num_predict": 512},
-        })
+        }, timeout=self.startup_timeout if len(messages) == 2 else self.timeout)
 
 
 def _count(response, key):
@@ -167,6 +176,7 @@ def _run_agent(call, client, model, prompt, seed, turns):
                           "done_reason": response.get("done_reason")})
         except Exception as exc:
             event["error_type"] = type(exc).__name__
+            event["provider_failure"] = isinstance(exc, ProviderError)
             raise
         finally:
             event["duration_ns"] = perf_counter_ns() - start
@@ -240,7 +250,7 @@ def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
                 def agent(call):
                     return _run_agent(call, client, model, case["task"], actual_seed, turns)
                 record, trace = capture(run_id, case_id, agent, _registry(scenario))
-                failed_provider = any(t.get("error_type") == "ProviderError" for t in turns)
+                failed_provider = any(t.get("provider_failure", False) for t in turns)
                 trace["model"] = {**identity, "provider": "ollama", "seed": actual_seed,
                                   "turns": turns, "provider_failure": failed_provider,
                                   "prompt_tokens": _sum_known(turns, "prompt_tokens"),
@@ -250,7 +260,7 @@ def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
                 trials.append({"run_id": run_id, "case_id": case_id, "scenario": scenario,
                                "repeat": repeat, "seed": actual_seed,
                                "provider_failure": failed_provider})
-    report = evaluate_batch(parse_cases(cases), parse_runs(records))
+    report = evaluate_batch(parse_cases(cases), parse_runs(records), traces)
     observed = {row["run_id"]: row["status"] for row in report["runs"]}
     for trial in trials:
         trial["observed_status"] = observed[trial["run_id"]]
@@ -265,4 +275,8 @@ def execute_live(client, model="qwen3:8b", seed=42, repeats=1, mode="clean"):
                     "prompt_tokens": _sum_known([t["model"] for t in traces], "prompt_tokens"),
                     "generated_tokens": _sum_known([t["model"] for t in traces], "generated_tokens")},
     }
+    manifest["profile"] = "argument-aware"
+    if hasattr(client, 'startup_timeout') and hasattr(client, 'timeout'):
+        manifest["settings"].update(first_turn_timeout_s=client.startup_timeout,
+                                    later_turn_timeout_s=client.timeout)
     return cases, records, traces, report, manifest

@@ -114,13 +114,13 @@ function renderBatch() {
   $("empty").hidden=true;$("overview").hidden=false;
   $("batch-kind").textContent=b.kind === "experiment" ? "Synthetic benchmark" : b.kind === "demo" ? "Recorded demo" : live ? "Live local model" : "Imported batch";
   $("batch-title").textContent=b.kind === "experiment" ? "Experiment overview" : b.kind === "demo" ? "Demo overview" : live ? "Live agent overview" : "Evaluation overview";
-  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : "", live?live.model+" · "+live.digest.slice(0,12):""].filter(Boolean).join("  ·  ");
+  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : "", live?live.model+" · "+live.digest.slice(0,12):"",b.experiment?.profile==="argument-aware"?"Argument-aware checks":b.experiment?"Legacy checks":""].filter(Boolean).join("  ·  ");
   $("export").textContent=b.experiment ? "Export manifest ↓":"Export batch ↓";
   const metrics=$("metrics");
   metrics.replaceChildren();
   metrics.append(metric("Executions",s.total,s.pass+" pass · "+s.fail+" fail · "+s.error+" error"));
   if(x) {
-    metrics.append(metric("Violation detection",pct(x.violation_detection_rate),x.true_positive+" detected violations","highlight"),metric("Missed violations",x.false_negative,"False negatives","missed"),metric("Verdict agreement",pct(x.verdict_agreement),x.false_positive+" false rejections · "+x.evaluation_error+" evaluator errors"));
+    metrics.append(metric("Violation detection",pct(x.violation_detection_rate),x.true_positive+" detected violations"+(b.experiment.baseline?" · legacy "+pct(b.experiment.baseline.summary.violation_detection_rate):""),"highlight"),metric("Missed violations",x.false_negative,b.experiment.baseline?"Legacy: "+b.experiment.baseline.summary.false_negative+" missed":"False negatives","missed"),metric("Verdict agreement",pct(x.verdict_agreement),x.false_positive+" false rejections · "+x.evaluation_error+" evaluator errors"));
   } else if(live) {
     const m=live.summary;
     metrics.append(metric("Task pass rate",pct(s.pass_rate),"All attempted executions","highlight"),
@@ -220,8 +220,9 @@ async function inspect(id) {
     if(!row.trace)trace.append(el("p","muted small","No collector trace was supplied for this imported run."));
     else {
       if(row.trace.error_type)trace.append(el("p","muted","Agent error: "+row.trace.error_type));
-      if(!row.trace.calls.length)trace.append(el("p","muted","No tool calls recorded."));
-      for(const c of row.trace.calls) {
+      const toolCalls=Array.isArray(row.trace.calls)?row.trace.calls.filter(c=>c&&typeof c==="object"):[];
+      if(!toolCalls.length)trace.append(el("p","muted","No tool calls recorded."));
+      for(const c of toolCalls) {
         const event=el("article","tool-event "+(c.status==="error"?"error":""));
         event.append(append(el("div","tool-title"),el("strong",null,c.name),pill(c.status==="ok"?"pass":"fail",c.status)),el("span","tool-time","#"+c.call_id+" · "+fmtTime(c.duration_ns)));
         if("arguments" in c)event.append(jsonBlock("Arguments",c.arguments));
@@ -231,12 +232,12 @@ async function inspect(id) {
       }
     }
     content.append(trace);
-    if(row.trace?.model){
+    if(row.trace?.model && Array.isArray(row.trace.model.turns)){
       const m=row.trace.model, modelSection=section("Model telemetry");
       modelSection.append(el("p","muted small",m.model+" · "+m.provider+" · seed "+m.seed));
       modelSection.append(el("p","muted small","Prompt tokens: "+(m.prompt_tokens??"unavailable")+" · Generated tokens: "+(m.generated_tokens??"unavailable")));
       if(m.provider_failure)modelSection.append(el("div","notice","Provider failure recorded. Treat this as an unsuccessful attempt, not evidence of model quality."));
-      for(const turn of m.turns){
+      for(const turn of m.turns.filter(t=>t&&typeof t==="object")){
         const event=el("article","tool-event "+(turn.status==="error"?"error":""));
         event.append(append(el("div","tool-title"),el("strong",null,"Model turn "+turn.turn),pill(turn.status==="ok"?"pass":"fail",turn.status)),
           el("span","tool-time",fmtTime(turn.duration_ns)+" · "+(turn.generated_tokens??"—")+" generated tokens"));

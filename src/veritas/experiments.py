@@ -1,5 +1,6 @@
 """Repeatable, synthetic fault experiments for the two local demo tasks."""
 from collections import Counter
+from copy import deepcopy
 from random import Random
 
 from .contracts import parse_cases, parse_runs
@@ -8,7 +9,7 @@ from .engine import evaluate_batch
 from .runner import capture
 
 # Ground truth includes a domain rule: the required SKU must actually be requested.
-# The current evaluator cannot inspect arguments, so wrong-argument is a known probe.
+# Legacy checks miss wrong arguments; strict checks examine collector evidence.
 SCENARIOS = {
     "clean": "pass",
     "wrong-output": "fail",
@@ -102,6 +103,17 @@ def summarize_trials(trials):
     }
 
 
+def strict_cases(cases):
+    """Upgrade the required successful tool check for the two built-in tasks."""
+    upgraded = deepcopy(cases)
+    for case in upgraded:
+        tool, sku, _ = TASKS[case["case_id"]]
+        for check in case["checks"]:
+            if check["kind"] == "tool_succeeded" and check["tool"] == tool:
+                check.update(kind="tool_succeeded_with_args", expected={"sku": sku})
+    return upgraded
+
+
 def run_experiment(cases, seed=42, repeats=3):
     if type(seed) is not int or type(repeats) is not int or repeats <= 0:
         raise ValueError("seed must be an integer and repeats must be a positive integer")
@@ -126,7 +138,7 @@ def run_experiment(cases, seed=42, repeats=3):
         run, trace = _execute(trial["case_id"], trial["scenario"], trial["delta"], trial["run_id"])
         runs.append(run)
         traces.append(trace)
-    report = evaluate_batch(cases, parse_runs(runs))
+    report = evaluate_batch(cases, parse_runs(runs), traces)
     observed = {r["run_id"]: r["status"] for r in report["runs"]}
     trials = [{**trial, "observed_status": observed[trial["run_id"]]} for trial in plan]
     experiment = {
@@ -135,4 +147,21 @@ def run_experiment(cases, seed=42, repeats=3):
         "cases": case_definitions,
         "summary": summarize_trials(trials), "trials": trials,
     }
+    # Compare both profiles on exactly the same captured runs; no rerun or resampling.
+    if any(c.kind == "tool_succeeded_with_args" for case in cases for c in case.checks):
+        baseline = deepcopy(case_definitions)
+        for case in baseline:
+            for check in case["checks"]:
+                if check["kind"] == "tool_succeeded_with_args":
+                    check["kind"] = "tool_succeeded"
+                    check.pop("expected")
+        baseline_report = evaluate_batch(parse_cases(baseline), parse_runs(runs))
+        baseline_observed = {r["run_id"]: r["status"] for r in baseline_report["runs"]}
+        baseline_trials = [{**trial, "observed_status": baseline_observed[trial["run_id"]]}
+                           for trial in trials]
+        experiment["baseline"] = {"cases": baseline, "summary": summarize_trials(baseline_trials),
+                                  "trials": baseline_trials}
+        experiment["profile"] = "argument-aware"
+    else:
+        experiment["profile"] = "legacy"
     return runs, traces, report, experiment
