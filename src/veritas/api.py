@@ -1,0 +1,120 @@
+"""Local development API. Bind to loopback; no authentication yet."""
+import json
+import os
+from contextlib import asynccontextmanager
+from importlib.resources import files
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import SQLAlchemyError
+
+from . import __version__
+from .contracts import ContractError, parse_cases, parse_runs
+from .demo import execute_demo
+from .engine import evaluate_batch
+from .experiments import run_experiment
+from .store import Store
+
+
+class ExperimentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    seed: int = Field(default=42, ge=-(2**63), le=2**63 - 1)
+    repeats: int = Field(default=3, ge=1, le=100)
+
+
+class EvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    cases: list[dict[str, Any]] = Field(min_length=1, max_length=1000)
+    runs: list[dict[str, Any]] = Field(min_length=1, max_length=2000)
+
+
+Limit = Annotated[int, Query(ge=1, le=200)]
+Offset = Annotated[int, Query(ge=0)]
+
+
+def builtin_cases():
+    return json.loads(files("veritas").joinpath("data", "cases.json").read_text(encoding="utf-8"))
+
+
+def create_app(database_url: str | None = None):
+    @asynccontextmanager
+    async def lifespan(app):
+        url = database_url or os.getenv("VERITAS_DATABASE_URL", "sqlite:///veritas.db")
+        store = Store(url)
+        try:
+            store.initialize()
+            app.state.store = store
+            yield
+        finally:
+            store.close()
+
+    app = FastAPI(title="Veritas Agent Evaluation", version=__version__, lifespan=lifespan)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content={"detail": "Database operation failed"})
+
+    def store(request):
+        return request.app.state.store
+
+    def require_batch(request, batch_id):
+        obj = store(request).get_batch(str(batch_id))
+        if obj is None:
+            raise HTTPException(404, "Batch not found")
+        return obj
+
+    @app.get("/health")
+    def health(request: Request):
+        store(request).health()
+        return {"status": "ok", "database": store(request).engine.dialect.name, "version": __version__}
+
+    @app.post("/v1/demo", status_code=201)
+    def demo(request: Request):
+        cases = builtin_cases()
+        records, traces = execute_demo()
+        report = evaluate_batch(parse_cases(cases), parse_runs(records))
+        return store(request).save("demo", cases, records, traces, report)
+
+    @app.post("/v1/experiments", status_code=201)
+    def experiment(payload: ExperimentRequest, request: Request):
+        cases = builtin_cases()
+        records, traces, report, manifest = run_experiment(cases, payload.seed, payload.repeats)
+        return store(request).save("experiment", cases, records, traces, report, manifest)
+
+    @app.post("/v1/evaluations", status_code=201)
+    def evaluate(payload: EvaluationRequest, request: Request):
+        try:
+            report = evaluate_batch(parse_cases(payload.cases), parse_runs(payload.runs))
+        except (ContractError, RecursionError) as exc:
+            raise HTTPException(422, "Invalid evaluation contract") from exc
+        return store(request).save("imported", payload.cases, payload.runs, [], report)
+
+    @app.get("/v1/batches")
+    def list_batches(request: Request, limit: Limit = 25, offset: Offset = 0):
+        return {"items": store(request).list_batches(limit, offset), "limit": limit, "offset": offset}
+
+    @app.get("/v1/batches/{batch_id}")
+    def batch(batch_id: UUID, request: Request):
+        return require_batch(request, batch_id)
+
+    @app.get("/v1/batches/{batch_id}/runs")
+    def list_runs(batch_id: UUID, request: Request, limit: Limit = 50, offset: Offset = 0,
+                  status: Literal["pass", "fail", "error"] | None = None):
+        require_batch(request, batch_id)
+        return {"items": store(request).list_runs(str(batch_id), limit, offset, status),
+                "limit": limit, "offset": offset}
+
+    @app.get("/v1/batches/{batch_id}/runs/{run_id:path}")
+    def run(batch_id: UUID, run_id: str, request: Request):
+        row = store(request).get_run(str(batch_id), run_id)
+        if row is None:
+            raise HTTPException(404, "Run not found")
+        return row
+
+    return app
+
+
+app = create_app()

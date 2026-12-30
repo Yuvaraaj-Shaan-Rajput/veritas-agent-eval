@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.3.0 · reproducible fault experiments. A deterministic, model-independent evaluation core for recorded AI agent executions. No live model, backend service or database is implemented yet.
+Version 0.4.0 · database-backed evaluation API. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live model integration is planned.
 
 ## Problem
 
@@ -10,13 +10,13 @@ A plausible answer or a self-reported successful tool call does not establish ta
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[api,dev]"
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m veritas.cli run-demo
 .\.venv\Scripts\python.exe -m veritas.cli evaluate --cases examples/cases.json --runs examples/runs.json --out outputs/report.json
 ```
 
-Linux/macOS: create a virtual environment with `python3 -m venv .venv` and use `.venv/bin/python` for the remaining commands. The runtime uses only the Python standard library. The package also installs the `veritas` console entry point.
+Linux/macOS: create a virtual environment with `python3 -m venv .venv` and use `.venv/bin/python` for the remaining commands. The CLI core uses only the Python standard library. The API extra installs the service and database drivers. The package also installs the `veritas` console entry point.
 
 ## Inspect a captured run
 
@@ -73,6 +73,58 @@ Artifacts:
 
 Re-running with the same case definitions, seed, repeats and Python implementation reproduces the trial order, perturbations, runs and report. Durations are measured anew. The experiment command exits 0 on successful completion even when faults are detected or missed.
 
+## Local API and database
+
+Install the API and development extras as above, then start the server.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
+```
+
+By default, this stores runs in a SQLite file named veritas.db in the working directory. Visit http://127.0.0.1:8000/docs for interactive OpenAPI documentation.
+
+In a second PowerShell window at the same project root:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+$batch = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/experiments -ContentType "application/json" -Body '{"seed":42,"repeats":3}'
+$batch.summary
+$batch.experiment.summary
+$batch.batch_id
+Invoke-RestMethod "http://127.0.0.1:8000/v1/batches/$($batch.batch_id)/runs?status=fail"
+```
+
+Stop the service with Ctrl+C and restart it using the same directory and database URL. Retrieve the saved batch by its ID, or list batches through the API. The earlier experiment is still present.
+
+### PostgreSQL
+
+If Docker with Compose is installed and running, start the included development database.
+
+```powershell
+docker compose up -d --wait
+$env:VERITAS_DATABASE_URL = "postgresql+psycopg://veritas:veritas_local_dev@127.0.0.1:5433/veritas"
+$env:VERITAS_TEST_POSTGRES_URL = $env:VERITAS_DATABASE_URL
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
+```
+
+Run these commands after stopping the SQLite server. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
+
+Without PostgreSQL configured, 73 tests pass and one live integration test is skipped. With a working PostgreSQL URL, 74 tests should pass. The package has been tested using both backends.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | /health | Check application and database connectivity |
+| POST | /v1/demo | Run and save six local scripted agents |
+| POST | /v1/experiments | Execute and persist a seeded experiment |
+| POST | /v1/evaluations | Evaluate supplied cases and run records |
+| GET | /v1/batches | Page through stored batches |
+| GET | /v1/batches/{batch_id} | Retrieve case definitions, summary and experiment manifest |
+| GET | /v1/batches/{batch_id}/runs | Page and filter run summaries by status |
+| GET | /v1/batches/{batch_id}/runs/{run_id} | Retrieve recorded output, detailed trace and verdict |
+
+The database transaction persists a batch and all its runs together. Automatic schema creation is sufficient for this prototype; migrations, authentication, request size controls, queues, redaction and production deployment are still outstanding. The service accepts only local trusted traffic. Do not expose it publicly or send credentials or sensitive tool data. Imported records are explicitly labeled and have no authenticated trace. See [API and storage details](docs/api.md).
+
 ## Engineering decisions
 
 - Keep case specifications outside observed run records; reject unexpected fields and duplicate IDs. This is a contract boundary, not yet an authenticated trust boundary.
@@ -89,7 +141,7 @@ See [contract details](docs/contracts.md) for schemas and the threat model. The 
 
 1. Deterministic evaluation core and contracts.
 2. Local execution traces and telemetry.
-3. Reproducible fault injection and experimental runner (this version).
-4. FastAPI and PostgreSQL persistence.
+3. Reproducible fault injection and experimental runner.
+4. FastAPI and PostgreSQL persistence (this version).
 5. Interactive dashboard and live agent adapters.
 6. Benchmarks, CI, packaging, deployment and documentation.
