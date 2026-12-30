@@ -1,0 +1,37 @@
+{
+  "note": "Eight archives imported into Git in release order. Commit timestamps are import time, not historical development dates. Tags identify exact source snapshots. Subsequent documentation commit adds benchmark findings.",
+  "archives": [
+    {
+      "version": "0.1.0",
+      "sha256": "090e20b5dc0fdeca51d799e693f2615d45ce3900adc0caff48ead1b0e03bda94"
+    },
+    {
+      "version": "0.2.0",
+      "sha256": "b48303c1110f39bfb722772da61c734289d9931b561b8468545094a2420a67c5"
+    },
+    {
+      "version": "0.3.0",
+      "sha256": "e87c4fdaab150fbc601b8843f77fba66c90903195361c23c641aaf0dfce910af"
+    },
+    {
+      "version": "0.4.0",
+      "sha256": "580a249d947765cbf62523e90c8084b955ae12dd5ce3cf5bc20f6d746fe11535"
+    },
+    {
+      "version": "0.5.0",
+      "sha256": "aa0f3df97fd8efb381a7be551202966d749f6d5d6c4ffcb9e33307a665fd0612"
+    },
+    {
+      "version": "0.6.0",
+      "sha256": "d9aa277cab057f84da4be2e560d79e461f0dc8492cfd91e3384b4975d1a08f96"
+    },
+    {
+      "version": "0.7.0",
+      "sha256": "14bd541503975887c65acb214b3ac4d9bfd9a3197e0454619eaa1416f1d89538"
+    },
+    {
+      "version": "0.8.0",
+      "sha256": "a69a5aa04dbf4d097e93353f3250655996c2ecaed222e9a128300f96b2ee37c2"
+    }
+  ]
+}

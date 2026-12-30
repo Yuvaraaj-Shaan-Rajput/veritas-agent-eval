@@ -1,0 +1,320 @@
+{
+  "provenance": "Aggregate figures derived from operator-exported local manifests; raw traces not included. Two fictional tasks; each live batch contains 12 executions.",
+  "synthetic": {
+    "seed": 42,
+    "repeats": 3,
+    "argument_aware": {
+      "total": 48,
+      "by_scenario": {
+        "clean": {
+          "pass": 6,
+          "total": 6,
+          "true_negative": 6
+        },
+        "agent-crash": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "skipped-tool": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "wrong-output": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "wrong-argument": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "corrupt-response": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "persistent-error": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "transient-recovery": {
+          "pass": 6,
+          "total": 6,
+          "true_negative": 6
+        }
+      },
+      "true_negative": 12,
+      "true_positive": 36,
+      "false_negative": 0,
+      "false_positive": 0,
+      "evaluation_error": 0,
+      "verdict_agreement": 1,
+      "false_rejection_rate": 0,
+      "violation_detection_rate": 1
+    },
+    "legacy": {
+      "total": 48,
+      "by_scenario": {
+        "clean": {
+          "pass": 6,
+          "total": 6,
+          "true_negative": 6
+        },
+        "agent-crash": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "skipped-tool": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "wrong-output": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "wrong-argument": {
+          "pass": 6,
+          "total": 6,
+          "false_negative": 6
+        },
+        "corrupt-response": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "persistent-error": {
+          "fail": 6,
+          "total": 6,
+          "true_positive": 6
+        },
+        "transient-recovery": {
+          "pass": 6,
+          "total": 6,
+          "true_negative": 6
+        }
+      },
+      "true_negative": 12,
+      "true_positive": 30,
+      "false_negative": 6,
+      "false_positive": 0,
+      "evaluation_error": 0,
+      "verdict_agreement": 0.875,
+      "false_rejection_rate": 0,
+      "violation_detection_rate": 0.8333333333333334
+    }
+  },
+  "live": [
+    {
+      "version": "v0.7",
+      "model": "qwen3:8b",
+      "model_digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "seed": 42,
+      "repeats": 3,
+      "mode": "both",
+      "settings": {
+        "think": false,
+        "num_ctx": 4096,
+        "max_calls": 6,
+        "max_turns": 5,
+        "num_predict": 512,
+        "temperature": 0,
+        "first_turn_timeout_s": 240,
+        "later_turn_timeout_s": 90,
+        "parsing": "strict"
+      },
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "evaluation_errors": 0,
+      "by_scenario": {
+        "clean": {
+          "pass": 6
+        },
+        "transient-error": {
+          "pass": 6
+        }
+      },
+      "summary": {
+        "model_turns": 39,
+        "prompt_tokens": 12486,
+        "generated_tokens": 792,
+        "provider_failures": 0
+      }
+    },
+    {
+      "version": "v0.7",
+      "model": "qwen3:4b",
+      "model_digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+      "seed": 42,
+      "repeats": 3,
+      "mode": "both",
+      "settings": {
+        "think": false,
+        "num_ctx": 4096,
+        "max_calls": 6,
+        "max_turns": 5,
+        "num_predict": 512,
+        "temperature": 0,
+        "first_turn_timeout_s": 240,
+        "later_turn_timeout_s": 90,
+        "parsing": "strict"
+      },
+      "total": 12,
+      "passed": 0,
+      "failed": 12,
+      "evaluation_errors": 0,
+      "by_scenario": {
+        "clean": {
+          "fail": 6
+        },
+        "transient-error": {
+          "fail": 6
+        }
+      },
+      "summary": {
+        "model_turns": 17,
+        "prompt_tokens": 6402,
+        "generated_tokens": 7707,
+        "provider_failures": 0
+      }
+    },
+    {
+      "version": "v0.8",
+      "model": "qwen3:4b",
+      "model_digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+      "seed": 42,
+      "repeats": 3,
+      "mode": "both",
+      "settings": {
+        "think": false,
+        "num_ctx": 4096,
+        "parsing": "strict",
+        "max_calls": 6,
+        "max_turns": 5,
+        "num_predict": 512,
+        "temperature": 0,
+        "first_turn_timeout_s": 240,
+        "later_turn_timeout_s": 90
+      },
+      "total": 12,
+      "passed": 0,
+      "failed": 12,
+      "evaluation_errors": 0,
+      "by_scenario": {
+        "clean": {
+          "fail": 6
+        },
+        "transient-error": {
+          "fail": 6
+        }
+      },
+      "summary": {
+        "model_turns": 18,
+        "prompt_tokens": 7092,
+        "failure_counts": {
+          "invalid_json": 3,
+          "token_budget": 9
+        },
+        "normalized_runs": 0,
+        "generated_tokens": 7686,
+        "normalized_passes": 0,
+        "provider_failures": 0,
+        "total_execution_ns": 56287012300,
+        "median_execution_ns": 4253471550
+      }
+    },
+    {
+      "version": "v0.8",
+      "model": "qwen3:4b",
+      "model_digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+      "seed": 42,
+      "repeats": 3,
+      "mode": "both",
+      "settings": {
+        "think": false,
+        "num_ctx": 4096,
+        "parsing": "strict",
+        "max_calls": 6,
+        "max_turns": 5,
+        "num_predict": 2048,
+        "temperature": 0,
+        "first_turn_timeout_s": 240,
+        "later_turn_timeout_s": 90
+      },
+      "total": 12,
+      "passed": 0,
+      "failed": 12,
+      "evaluation_errors": 0,
+      "by_scenario": {
+        "clean": {
+          "fail": 6
+        },
+        "transient-error": {
+          "fail": 6
+        }
+      },
+      "summary": {
+        "model_turns": 30,
+        "prompt_tokens": 29264,
+        "failure_counts": {
+          "invalid_json": 12
+        },
+        "normalized_runs": 0,
+        "generated_tokens": 19825,
+        "normalized_passes": 0,
+        "provider_failures": 0,
+        "total_execution_ns": 146530239300,
+        "median_execution_ns": 13188576950.0
+      }
+    },
+    {
+      "version": "v0.8",
+      "model": "qwen3:4b",
+      "model_digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+      "seed": 42,
+      "repeats": 3,
+      "mode": "both",
+      "settings": {
+        "think": false,
+        "num_ctx": 4096,
+        "parsing": "think-suffix",
+        "max_calls": 6,
+        "max_turns": 5,
+        "num_predict": 2048,
+        "temperature": 0,
+        "first_turn_timeout_s": 240,
+        "later_turn_timeout_s": 90
+      },
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "evaluation_errors": 0,
+      "by_scenario": {
+        "clean": {
+          "pass": 6
+        },
+        "transient-error": {
+          "pass": 6
+        }
+      },
+      "summary": {
+        "model_turns": 30,
+        "prompt_tokens": 29250,
+        "failure_counts": {},
+        "normalized_runs": 12,
+        "generated_tokens": 19497,
+        "normalized_passes": 12,
+        "provider_failures": 0,
+        "total_execution_ns": 145373349800,
+        "median_execution_ns": 13347772650.0
+      }
+    }
+  ]
+}
