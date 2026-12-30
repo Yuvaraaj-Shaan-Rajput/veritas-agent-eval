@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.4.0 · database-backed evaluation API. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live model integration is planned.
+Version 0.5.0 · interactive evaluation dashboard. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live model integration is planned.
 
 ## Problem
 
@@ -73,6 +73,16 @@ Artifacts:
 
 Re-running with the same case definitions, seed, repeats and Python implementation reproduces the trial order, perturbations, runs and report. Durations are measured anew. The experiment command exits 0 on successful completion even when faults are detected or missed.
 
+## Dashboard walkthrough
+
+1. Launch a new experiment using seed 42 and three repeats. The default fixture returns 48 executions.
+2. Inspect the scenario coverage bars. Click the amber wrong-argument bar to filter to the six missed violations.
+3. Open a run. Its trace shows the incorrectly requested SKU and the tool's returned data, while the evaluator verdict remains pass.
+4. Clear filters, select failed verdicts, page through results, and export the manifest as JSON.
+5. Reload the page or restart the server with the same connection string. Stored batch history remains available.
+
+Imported batches and six-script demos have no independent scenario labels, so their benchmark-only classification filters and scenario panel are hidden. See [dashboard details](docs/dashboard.md) for an optional browser smoke check. Imported records do not contain collector traces. Existing v0.4 data remains usable; no schema change is required.
+
 ## Local API and database
 
 Install the API and development extras as above, then start the server.
@@ -80,6 +90,8 @@ Install the API and development extras as above, then start the server.
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
 ```
+
+Open http://127.0.0.1:8000/ to use the dashboard. Select a saved experiment or launch a new one. Click a scenario bar to filter classifications, inspect individual outputs and tool call arguments, and export the experiment manifest. The dashboard uses same-origin API requests and is served directly by FastAPI. It does not need Node, a separate frontend server, or an API key.
 
 By default, this stores runs in a SQLite file named veritas.db in the working directory. Visit http://127.0.0.1:8000/docs for interactive OpenAPI documentation.
 
@@ -108,9 +120,9 @@ $env:VERITAS_TEST_POSTGRES_URL = $env:VERITAS_DATABASE_URL
 .\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
 ```
 
-Run these commands after stopping the SQLite server. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
+Run these commands after stopping the SQLite server. If upgrading from v0.4 and its PostgreSQL container is already running, reuse that container and database URL. Do not start a second Compose project on the same port. To start the previous container, run Docker Compose from the v0.4 directory, then return to the v0.5 directory to run Python. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
 
-Without PostgreSQL configured, 73 tests pass and one live integration test is skipped. With a working PostgreSQL URL, 74 tests should pass. The package has been tested using both backends.
+Without PostgreSQL configured, 74 tests pass and one live integration test is skipped. With a working PostgreSQL URL, 75 tests should pass. The package has been tested using both backends.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -142,6 +154,6 @@ See [contract details](docs/contracts.md) for schemas and the threat model. The 
 1. Deterministic evaluation core and contracts.
 2. Local execution traces and telemetry.
 3. Reproducible fault injection and experimental runner.
-4. FastAPI and PostgreSQL persistence (this version).
+4. FastAPI and PostgreSQL persistence.
 5. Interactive dashboard and live agent adapters.
 6. Benchmarks, CI, packaging, deployment and documentation.

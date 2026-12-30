@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "veritas-agent-eval"
-version = "0.4.0"
+version = "0.5.0"
 description = "Independent, deterministic evaluation of recorded AI agent executions"
 requires-python = ">=3.10"
 dependencies = []
@@ -23,4 +23,4 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-veritas = ["data/*.json"]
+veritas = ["data/*.json", "web/*.html", "web/*.css", "web/*.js"]

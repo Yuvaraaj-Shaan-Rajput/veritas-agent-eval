@@ -3,10 +3,13 @@ import json
 import os
 from contextlib import asynccontextmanager
 from importlib.resources import files
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -65,6 +68,17 @@ def create_app(database_url: str | None = None):
         if obj is None:
             raise HTTPException(404, "Batch not found")
         return obj
+
+    web = Path(__file__).with_name("web")
+    app.mount("/assets", StaticFiles(directory=web), name="dashboard-assets")
+
+    @app.get("/", include_in_schema=False)
+    def dashboard():
+        return FileResponse(web / "index.html", headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+            "X-Content-Type-Options": "nosniff",
+        })
 
     @app.get("/health")
     def health(request: Request):

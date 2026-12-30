@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101617">
+  <title>Veritas — Evaluation workspace</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>VERITAS<span class="brand-period">.</span></span></div>
+    <span class="workspace-label">Evaluation workspace</span>
+    <div class="top-right"><span id="health" class="health" role="status">Connecting…</span><a href="/docs" target="_blank" rel="noopener">API reference ↗</a><span id="version" class="version"></span></div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Experiment controls">
+      <div class="side-title"><span class="eyebrow">Workspace</span><button id="refresh" class="icon-button" title="Refresh history" aria-label="Refresh history">↻</button></div>
+      <section class="launch">
+        <header><h2>New experiment</h2><p>Run the eight controlled scenarios.</p></header>
+        <form id="launch-form">
+          <div class="field-row"><label>Seed<input id="seed" type="number" value="42" required step="1" min="-9007199254740991" max="9007199254740991"></label><label>Repeats<input id="repeats" type="number" value="3" required min="1" max="100" step="1"></label></div>
+          <div class="launch-meta"><span id="planned">48 executions</span><span>2 tasks × 8 scenarios</span></div>
+          <button id="launch" class="primary" type="submit"><span>Run experiment</span><span aria-hidden="true">↗</span></button>
+        </form>
+        <button id="demo" class="secondary">Run six-script demo</button>
+      </section>
+      <div class="side-title list-title"><span class="eyebrow">Batch history</span><span id="batch-count" class="muted small"></span></div>
+      <nav id="history" class="history" aria-label="Stored batches"></nav>
+      <button id="more" class="secondary" hidden>Load older batches</button>
+    </aside>
+    <main id="main" class="main">
+      <div id="notice" role="status" aria-live="polite" class="notice" hidden></div>
+      <section id="empty" class="empty" hidden>
+        <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <h1>No batch selected</h1><p>Choose a saved batch or launch an experiment to inspect the results.</p>
+      </section>
+      <div id="overview" hidden>
+        <div class="page-heading">
+          <div><div class="eyebrow" id="batch-kind">Experiment</div><h1 id="batch-title">Experiment overview</h1><p id="batch-meta" class="muted"></p></div>
+          <button id="export" class="secondary small-button">Export manifest ↓</button>
+        </div>
+        <section id="metrics" class="metrics" aria-label="Evaluation metrics"></section>
+        <section id="scenario-panel" class="panel scenario-panel" hidden>
+          <header class="panel-heading"><div><h2>Scenario coverage</h2><p>Select any outcome to filter the runs below.</p></div><div class="legend" id="legend"></div></header>
+          <div id="scenarios" class="scenarios"></div>
+        </section>
+        <section class="panel run-panel">
+          <header class="panel-heading"><div><h2>Run explorer <span id="run-count" class="count"></span></h2><p id="run-subtitle">Inspect output, checks and tool events.</p></div><button id="reset" class="text-button">Clear filters</button></header>
+          <div class="filters">
+            <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search run ID or task" aria-label="Search runs"></label>
+            <label class="select-label">Verdict<select id="status"><option value="">All verdicts</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="error">Error</option></select></label>
+            <label class="select-label" id="scenario-filter">Scenario<select id="scenario"><option value="">All scenarios</option></select></label>
+            <label class="select-label" id="classification-filter">Classification<select id="classification"><option value="">All classifications</option><option value="tp">Detected violation</option><option value="tn">Correct acceptance</option><option value="fn">Missed violation</option><option value="fp">False rejection</option><option value="err">Evaluation error</option></select></label>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th>Run / task</th><th>Scenario</th><th>Expected</th><th>Verdict</th><th>Classification</th><th><span class="sr-only">Inspect</span></th></tr></thead><tbody id="run-rows"></tbody></table></div>
+          <footer class="pager"><span id="range" class="muted small"></span><div><button id="prev" class="secondary small-button">← Previous</button><button id="next" class="secondary small-button">Next →</button></div></footer>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="inspector">
+    <div class="inspector-header"><div><div class="eyebrow">Run inspector</div><h2 id="inspect-title"></h2></div><button id="close" class="icon-button" aria-label="Close inspector">×</button></div>
+    <div id="inspect-content" class="inspect-content" aria-live="polite"></div>
+  </dialog>
+</body>
+</html>
