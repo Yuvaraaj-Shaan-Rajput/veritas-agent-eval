@@ -52,7 +52,7 @@ function renderHistory() {
     btn.type = "button";
     btn.dataset.batch = batch.batch_id;
     if (state.batch?.batch_id === batch.batch_id) btn.setAttribute("aria-current", "true");
-    btn.append(append(el("div","history-top"),el("strong",null,batch.kind === "experiment" ? "Experiment" : batch.kind === "demo" ? "Demo" : "Imported"),el("span","history-id",batch.batch_id.slice(0,8))));
+    btn.append(append(el("div","history-top"),el("strong",null,batch.kind === "experiment" ? "Experiment" : batch.kind === "demo" ? "Demo" : batch.kind === "live" ? "Live agent" : "Imported"),el("span","history-id",batch.batch_id.slice(0,8))));
     btn.append(append(el("div","history-bottom"),el("span",null,fmtDate(batch.created_at)),el("span",null,batch.summary.total + " runs")));
     const meter = el("div","history-meter");
     ["pass","fail","error"].forEach(k => {if(batch.summary[k]){const s=el("span",k);s.style.flexGrow=String(batch.summary[k]);s.title=k+": "+batch.summary[k];meter.append(s);}});
@@ -87,7 +87,7 @@ async function getRows(id) {
 }
 function classification(row) {
   const trial=state.trials.get(row.run_id);
-  if(!trial) return "";
+  if(!trial?.expected_status) return "";
   if(row.status==="error") return "err";
   if(trial.expected_status==="fail") return row.status==="fail" ? "tp" : "fn";
   return row.status==="pass" ? "tn" : "fp";
@@ -110,29 +110,35 @@ async function selectBatch(id) {
 }
 function metric(label,value,sub,cls="") {return append(el("div","metric"),el("div","metric-label",label),el("div","metric-value "+cls,value),el("div","metric-sub",sub));}
 function renderBatch() {
-  const b=state.batch, s=b.summary, x=b.experiment?.summary;
+  const b=state.batch, s=b.summary, x=b.kind==="experiment"?b.experiment?.summary:null, live=b.kind==="live"?b.experiment:null;
   $("empty").hidden=true;$("overview").hidden=false;
-  $("batch-kind").textContent=b.kind === "experiment" ? "Synthetic benchmark" : b.kind === "demo" ? "Recorded demo" : "Imported batch";
-  $("batch-title").textContent=b.kind === "experiment" ? "Experiment overview" : b.kind === "demo" ? "Demo overview" : "Evaluation overview";
-  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : ""].filter(Boolean).join("  ·  ");
+  $("batch-kind").textContent=b.kind === "experiment" ? "Synthetic benchmark" : b.kind === "demo" ? "Recorded demo" : live ? "Live local model" : "Imported batch";
+  $("batch-title").textContent=b.kind === "experiment" ? "Experiment overview" : b.kind === "demo" ? "Demo overview" : live ? "Live agent overview" : "Evaluation overview";
+  $("batch-meta").textContent=[fmtDate(b.created_at),b.batch_id,b.experiment ? "Seed "+b.experiment.seed+" · "+b.experiment.repeats+" repeats" : "", live?live.model+" · "+live.digest.slice(0,12):""].filter(Boolean).join("  ·  ");
   $("export").textContent=b.experiment ? "Export manifest ↓":"Export batch ↓";
   const metrics=$("metrics");
   metrics.replaceChildren();
   metrics.append(metric("Executions",s.total,s.pass+" pass · "+s.fail+" fail · "+s.error+" error"));
   if(x) {
     metrics.append(metric("Violation detection",pct(x.violation_detection_rate),x.true_positive+" detected violations","highlight"),metric("Missed violations",x.false_negative,"False negatives","missed"),metric("Verdict agreement",pct(x.verdict_agreement),x.false_positive+" false rejections · "+x.evaluation_error+" evaluator errors"));
+  } else if(live) {
+    const m=live.summary;
+    metrics.append(metric("Task pass rate",pct(s.pass_rate),"All attempted executions","highlight"),
+      metric("Provider failures",m.provider_failures,"Connection or provider-protocol failures",m.provider_failures?"missed":""),
+      metric("Model turns",m.model_turns,(m.generated_tokens==null?"Token count unavailable":m.generated_tokens+" generated tokens")));
   } else {
     metrics.append(metric("Pass rate",pct(s.pass_rate),"Fraction of executions accepted","highlight"),metric("Failed runs",s.fail,"Rejected by the evaluator","missed"),metric("Evaluator errors",s.error,"Internal evaluation failures"));
   }
   $("scenario-panel").hidden=!x;
-  $("scenario-filter").hidden=!x;
+  $("scenario-filter").hidden=!(x||live);
   $("classification-filter").hidden=!x;
   $("scenario").replaceChildren(new Option("All scenarios",""));
-  if(x)for(const name of order.filter(k=>x.by_scenario[k]))$("scenario").append(new Option(scenarioName(name),name));
+  const scenarioNames=x?order.filter(k=>x.by_scenario[k]):live?[...new Set(live.trials.map(t=>t.scenario))]:[];
+  for(const name of scenarioNames)$("scenario").append(new Option(scenarioName(name),name));
   renderScenarios();renderRows();
 }
 function renderScenarios() {
-  const x=state.batch?.experiment?.summary;
+  const x=state.batch?.kind==="experiment"?state.batch.experiment?.summary:null;
   if(!x)return;
   $("legend").replaceChildren();
   for(const [k,name] of [["tn","Correct acceptance"],["tp","Detected violation"],["fn","Missed violation"],["fp","False rejection"],["err","Evaluator error"]]){
@@ -201,7 +207,8 @@ async function inspect(id) {
     const trial=state.trials.get(id);
     const top=el("div","inspect-overview");
     top.append(pill(row.status,"Verdict: "+row.status));
-    if(trial)top.append(pill(trial.expected_status,"Expected: "+trial.expected_status),pill(classification(row),labels[classification(row)]));
+    if(trial?.expected_status)top.append(pill(trial.expected_status,"Expected: "+trial.expected_status),pill(classification(row),labels[classification(row)]));
+    else if(trial)top.append(pill("",scenarioName(trial.scenario)));
     top.append(el("span","muted small","Execution "+fmtTime(row.trace?.duration_ns)));content.append(top);
     if(classification(row)==="fn")content.append(el("div","notice","Ground truth expects rejection, but the evaluator accepted this execution. Inspect the tool arguments and check results."));
     const checks=section("Evaluation checks");
@@ -224,23 +231,41 @@ async function inspect(id) {
       }
     }
     content.append(trace);
+    if(row.trace?.model){
+      const m=row.trace.model, modelSection=section("Model telemetry");
+      modelSection.append(el("p","muted small",m.model+" · "+m.provider+" · seed "+m.seed));
+      modelSection.append(el("p","muted small","Prompt tokens: "+(m.prompt_tokens??"unavailable")+" · Generated tokens: "+(m.generated_tokens??"unavailable")));
+      if(m.provider_failure)modelSection.append(el("div","notice","Provider failure recorded. Treat this as an unsuccessful attempt, not evidence of model quality."));
+      for(const turn of m.turns){
+        const event=el("article","tool-event "+(turn.status==="error"?"error":""));
+        event.append(append(el("div","tool-title"),el("strong",null,"Model turn "+turn.turn),pill(turn.status==="ok"?"pass":"fail",turn.status)),
+          el("span","tool-time",fmtTime(turn.duration_ns)+" · "+(turn.generated_tokens??"—")+" generated tokens"));
+        if(turn.error_type)event.append(el("p","muted small",turn.error_type));
+        if(turn.message){const d=jsonBlock("Assistant message",turn.message);d.open=false;event.append(d);}
+        modelSection.append(event);
+      }
+      content.append(modelSection);
+    }
     const output=section("Agent output");output.append(el("pre",null,JSON.stringify(row.record.output,null,2)));content.append(output);
     const raw=section("Recorded execution");const details=jsonBlock("Raw record",row.record);details.open=false;raw.append(details);content.append(raw);
   } catch(err){if(nonce===state.inspection)content.replaceChildren(el("div","notice",err.message));}
 }
 function switchBusy(on) {
   state.loading=on;
-  for(const id of ["launch","demo","seed","repeats"])$(id).disabled=on;
+  for(const id of ["launch","demo","seed","repeats","live-launch","live-model","live-mode","live-seed","live-repeats"])$(id).disabled=on;
   $("launch").firstElementChild.textContent=on?"Running…":"Run experiment";
+  $("live-launch").firstElementChild.textContent=on?"Running…":"Run live agents";
 }
 async function launch(kind) {
   if(state.loading)return;
   const seed=Number($("seed").value),repeats=Number($("repeats").value);
   if(kind==="experiment"&&(!Number.isSafeInteger(seed)||!Number.isInteger(repeats)||repeats<1||repeats>100)){banner("Enter a valid seed and 1–100 repeats.");return;}
-  switchBusy(true);banner("Executing and recording "+(kind==="experiment"?16*repeats+" trials":"six demo runs")+"…");
+  const livePayload={model:$("live-model").value,mode:$("live-mode").value,seed:Number($("live-seed").value),repeats:Number($("live-repeats").value)};
+  switchBusy(true);
+  banner(kind==="live"?"Running local inference. This may take several minutes on the first run; leave this page open.":"Executing and recording "+(kind==="experiment"?16*repeats+" trials":"six demo runs")+"…");
   try {
-    const body=kind==="experiment"?JSON.stringify({seed,repeats}):undefined;
-    const data=await request(kind==="experiment"?"/v1/experiments":"/v1/demo",{method:"POST",headers:{"Content-Type":"application/json"},body});
+    const body=kind==="experiment"?JSON.stringify({seed,repeats}):kind==="live"?JSON.stringify(livePayload):undefined;
+    const data=await request(kind==="experiment"?"/v1/experiments":kind==="live"?"/v1/live":"/v1/demo",{method:"POST",headers:{"Content-Type":"application/json"},body});
     await loadHistory(true,data.batch_id);
     if(state.batch?.batch_id===data.batch_id)banner("Batch saved successfully. "+data.summary.total+" executions recorded.",true);
   }catch(err){banner("Could not execute batch. "+err.message);}
@@ -248,6 +273,10 @@ async function launch(kind) {
 }
 $("launch-form").addEventListener("submit",e=>{e.preventDefault();launch("experiment");});
 $("demo").addEventListener("click",()=>launch("demo"));
+$("live-form").addEventListener("submit",e=>{e.preventDefault();launch("live");});
+for(const id of ["live-mode","live-repeats"])$(id).addEventListener("input",()=>{
+  $("live-planned").textContent=2*Number($("live-repeats").value||0)*($("live-mode").value==="both"?2:1)+" executions";
+});
 $("refresh").addEventListener("click",()=>{updateHealth();loadHistory();});
 $("more").addEventListener("click",()=>loadHistory(false));
 $("repeats").addEventListener("input",()=>{$("planned").textContent=(16*Number($("repeats").value||0))+" executions";});

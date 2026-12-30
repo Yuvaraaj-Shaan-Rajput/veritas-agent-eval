@@ -26,6 +26,16 @@
         </form>
         <button id="demo" class="secondary">Run six-script demo</button>
       </section>
+      <section class="launch live-launch">
+        <header><h2>Live agent</h2><p>Run a locally installed Qwen3 model.</p></header>
+        <form id="live-form">
+          <label class="live-field">Model<select id="live-model"><option value="qwen3:8b">Qwen3 8B</option><option value="qwen3:4b">Qwen3 4B</option></select></label>
+          <label class="live-field">Scenario<select id="live-mode"><option value="clean">Clean</option><option value="transient-error">Transient tool error</option><option value="both">Both scenarios</option></select></label>
+          <div class="field-row"><label>Seed<input id="live-seed" type="number" value="42" min="0" max="2147483646" step="1" required></label><label>Repeats<input id="live-repeats" type="number" value="1" min="1" max="3" step="1" required></label></div>
+          <div class="launch-meta"><span id="live-planned">2 executions</span><span>Local inference</span></div>
+          <button id="live-launch" class="primary live-primary" type="submit"><span>Run live agents</span><span aria-hidden="true">↗</span></button>
+        </form>
+      </section>
       <div class="side-title list-title"><span class="eyebrow">Batch history</span><span id="batch-count" class="muted small"></span></div>
       <nav id="history" class="history" aria-label="Stored batches"></nav>
       <button id="more" class="secondary" hidden>Load older batches</button>

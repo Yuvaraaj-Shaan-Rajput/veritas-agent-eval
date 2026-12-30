@@ -43,8 +43,39 @@ def main(argv=None) -> int:
     experiment.add_argument("--seed", type=int, default=42)
     experiment.add_argument("--repeats", type=int, default=3)
     experiment.add_argument("--out-dir", type=Path)
+    live = sub.add_parser("live", help="evaluate local Ollama agents")
+    live.add_argument("--model", choices=["qwen3:8b", "qwen3:4b"], default="qwen3:8b")
+    live.add_argument("--seed", type=int, default=42)
+    live.add_argument("--repeats", type=int, default=1)
+    live.add_argument("--mode", choices=["clean", "transient-error", "both"], default="clean")
+    live.add_argument("--out-dir", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "live":
+            from uuid import uuid4
+            from .live import OllamaClient, ProviderError, execute_live
+            folder = args.out_dir or Path("outputs") / uuid4().hex
+            if folder.exists():
+                raise ValueError("output directory already exists")
+            try:
+                cases, runs, traces, report, manifest = execute_live(
+                    OllamaClient(), args.model, args.seed, args.repeats, args.mode
+                )
+            except ProviderError as exc:
+                print(f"veritas: {exc}", file=sys.stderr)
+                return 2
+            folder.mkdir(parents=True, exist_ok=False)
+            for filename, data in [("cases.json", cases), ("runs.json", runs),
+                                   ("traces.json", traces), ("report.json", report),
+                                   ("live.json", manifest)]:
+                (folder / filename).write_text(
+                    json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+                )
+            print(json.dumps({"evaluation": report["summary"], "live": manifest["summary"]}, indent=2))
+            for run in report["runs"]:
+                print(f"{run['status'].upper():5} {run['run_id']}")
+            print(f"Wrote {folder}")
+            return 0
         if args.command == "experiment":
             from uuid import uuid4
             from .experiments import run_experiment

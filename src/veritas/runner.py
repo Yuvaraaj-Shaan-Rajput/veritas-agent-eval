@@ -19,7 +19,7 @@ def capture(run_id: str, case_id: str, agent: Callable, tools: Mapping[str, Call
     events = []
     active = True
 
-    def call(name, **kwargs):
+    def call(name, /, **kwargs):
         if not active:
             raise RuntimeError("run closed")
         _name(name, "tool")

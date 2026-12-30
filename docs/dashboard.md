@@ -4,7 +4,7 @@ The local dashboard is a same-origin HTML, CSS and JavaScript client served from
 
 A chart segment selects both a scenario and its classification. A positive label is a detected violation. A correct acceptance means a valid run passed. A missed violation means a run with a ground-truth rejection label was accepted. These classifications are available only for controlled experiments.
 
-The manifest download contains experiment metadata and trial labels, not full trace exports. The CLI can still write the original JSON batch artifacts. The UI is for synthetic local experiments. The API has no authentication and is not suitable for public exposure. No live LLM provider is connected yet.
+The manifest download contains experiment metadata and trial labels, not full trace exports. The CLI can still write the original JSON batch artifacts. The UI is for synthetic local experiments. The API has no authentication and is not suitable for public exposure. The Live agent form uses a locally installed Ollama model, with model telemetry displayed in its run inspector.
 
 ## Browser smoke check
 

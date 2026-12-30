@@ -30,7 +30,7 @@ def client(url):
 
 def test_health(client):
     assert client.get("/health").json() == {
-        "status": "ok", "database": "sqlite", "version": "0.5.0"
+        "status": "ok", "database": "sqlite", "version": "0.6.0"
     }
 
 

@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from importlib.resources import files
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -19,12 +20,21 @@ from .demo import execute_demo
 from .engine import evaluate_batch
 from .experiments import run_experiment
 from .store import Store
+from .live import OllamaClient, ProviderError, execute_live
 
 
 class ExperimentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     seed: int = Field(default=42, ge=-(2**63), le=2**63 - 1)
     repeats: int = Field(default=3, ge=1, le=100)
+
+
+class LiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    model: Literal["qwen3:8b", "qwen3:4b"] = "qwen3:8b"
+    seed: int = Field(default=42, ge=0, le=2**31 - 2)
+    repeats: int = Field(default=1, ge=1, le=3)
+    mode: Literal["clean", "transient-error", "both"] = "clean"
 
 
 class EvaluationRequest(BaseModel):
@@ -41,7 +51,8 @@ def builtin_cases():
     return json.loads(files("veritas").joinpath("data", "cases.json").read_text(encoding="utf-8"))
 
 
-def create_app(database_url: str | None = None):
+def create_app(database_url: str | None = None, live_client_factory=None):
+    live_lock = Lock()
     @asynccontextmanager
     async def lifespan(app):
         url = database_url or os.getenv("VERITAS_DATABASE_URL", "sqlite:///veritas.db")
@@ -97,6 +108,21 @@ def create_app(database_url: str | None = None):
         cases = builtin_cases()
         records, traces, report, manifest = run_experiment(cases, payload.seed, payload.repeats)
         return store(request).save("experiment", cases, records, traces, report, manifest)
+
+    @app.post("/v1/live", status_code=201)
+    def live(payload: LiveRequest, request: Request):
+        if not live_lock.acquire(blocking=False):
+            raise HTTPException(409, "A live batch is already running")
+        try:
+            client = (live_client_factory or OllamaClient)()
+            cases, records, traces, report, manifest = execute_live(
+                client, payload.model, payload.seed, payload.repeats, payload.mode
+            )
+            return store(request).save("live", cases, records, traces, report, manifest)
+        except ProviderError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        finally:
+            live_lock.release()
 
     @app.post("/v1/evaluations", status_code=201)
     def evaluate(payload: EvaluationRequest, request: Request):

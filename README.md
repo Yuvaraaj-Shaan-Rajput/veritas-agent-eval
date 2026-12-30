@@ -1,6 +1,6 @@
 # Veritas | Agent evaluation engine
 
-Version 0.5.0 · interactive evaluation dashboard. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live model integration is planned.
+Version 0.6.0 · local LLM agent evaluation. A deterministic, model-independent evaluation core for recorded AI agent executions. Includes a local FastAPI service with PostgreSQL and SQLite support. Live local Ollama model integration is available.
 
 ## Problem
 
@@ -83,6 +83,10 @@ Re-running with the same case definitions, seed, repeats and Python implementati
 
 Imported batches and six-script demos have no independent scenario labels, so their benchmark-only classification filters and scenario panel are hidden. See [dashboard details](docs/dashboard.md) for an optional browser smoke check. Imported records do not contain collector traces. Existing v0.4 data remains usable; no schema change is required.
 
+## Local LLM agent evaluation
+
+Install and launch Ollama on your laptop, then run `ollama pull qwen3:8b`. Start the Veritas server with your existing PostgreSQL URL. Open the dashboard and use the Live agent form. For the first run choose Qwen3 8B, clean, one repeat. This runs two genuine model-driven tasks. The output will vary with the model; a provider failure is recorded separately from task accuracy. No cloud API key is required. See [live evaluation details](docs/live.md).
+
 ## Local API and database
 
 Install the API and development extras as above, then start the server.
@@ -120,15 +124,16 @@ $env:VERITAS_TEST_POSTGRES_URL = $env:VERITAS_DATABASE_URL
 .\.venv\Scripts\python.exe -m uvicorn veritas.api:app --host 127.0.0.1 --port 8000
 ```
 
-Run these commands after stopping the SQLite server. If upgrading from v0.4 and its PostgreSQL container is already running, reuse that container and database URL. Do not start a second Compose project on the same port. To start the previous container, run Docker Compose from the v0.4 directory, then return to the v0.5 directory to run Python. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
+Run these commands after stopping the SQLite server. If upgrading from v0.4 and its PostgreSQL container is already running, reuse that container and database URL. Do not start a second Compose project on the same port. To start the previous container, run Docker Compose from the v0.4 directory, then return to the v0.6 directory to run Python. Compose binds the database to loopback port 5433 and uses a named volume. The example password is for local development only. Provide a custom URL with your own database credentials if you already have PostgreSQL. The integration test inserts a new small experiment and leaves it available for inspection. Stop the database with `docker compose stop`, which preserves the data. SQLite and PostgreSQL maintain separate databases.
 
-Without PostgreSQL configured, 74 tests pass and one live integration test is skipped. With a working PostgreSQL URL, 75 tests should pass. The package has been tested using both backends.
+Without PostgreSQL configured, 89 tests pass and one PostgreSQL integration test is skipped. With a working PostgreSQL URL, 90 tests should pass. The package has been tested using both backends.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | /health | Check application and database connectivity |
 | POST | /v1/demo | Run and save six local scripted agents |
 | POST | /v1/experiments | Execute and persist a seeded experiment |
+| POST | /v1/live | Run a local Ollama tool-using agent and persist its traces |
 | POST | /v1/evaluations | Evaluate supplied cases and run records |
 | GET | /v1/batches | Page through stored batches |
 | GET | /v1/batches/{batch_id} | Retrieve case definitions, summary and experiment manifest |
