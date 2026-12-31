@@ -54,7 +54,7 @@ flowchart LR
 - Bounded native Ollama tool loop with provider-failure telemetry, configurable token budgets and explicit parsing profiles.
 - Transactional persistence with run-level check details, raw provider responses, timing and batch history.
 - Interactive dashboard with filtering, trace inspection, comparable batches and manifest export.
-- 121 automated tests verified locally with PostgreSQL 16; GitHub Actions workflow included (remote CI status is not asserted).
+- 121 automated tests verified locally with PostgreSQL 16, with passing GitHub Actions workflows across Windows, Ubuntu and PostgreSQL.
 
 ## Quick start
 
