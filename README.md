@@ -4,6 +4,8 @@
 
 Python · FastAPI · PostgreSQL / SQLite · Ollama · pytest
 
+[![Tests](https://github.com/Yuvaraaj-Shaan-Rajput/veritas-agent-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/Yuvaraaj-Shaan-Rajput/veritas-agent-eval/actions/workflows/ci.yml)
+
 ## Measured results
 
 ### Synthetic fault detection
